@@ -74,12 +74,13 @@ def android(*, verify_web=True):
         'commit': manifest['source_commit'], 'occurred_at': manifest['packaged_at'],
         'outcome': 'passed', 'implementation': 'implemented',
         'physical': 'pending', 'distribution': 'internal',
-        'title': words(f'Android {VERSION} / {CODE} 录音卡离线同步',
-                       f'Android {VERSION} / {CODE} offline recorder sync'),
+        'title': manifest.get('title', words(f'Android {VERSION} / {CODE}', f'Android {VERSION} / {CODE}')),
         'changes': manifest['changes'],
         'modules': [
-            {'key': 'library', 'scope': words('已同步到手机的录音及其上传状态', 'Recordings saved on the phone and their upload status'),
+            {'key': 'library', 'scope': words('录音卡同步、个人资料和录音上传', 'Recorder sync, personal library and audio upload'),
              'implementation': 'implemented', 'verification': 'passed', 'pending': words('真实手机交互验收', 'Physical handset interaction')},
+            {'key': 'summary', 'scope': words('笔记页主题定位', 'Note topic navigation'),
+             'implementation': 'implemented', 'verification': 'passed'},
             {'key': 'distribution', 'scope': words('APK 包名、版本和原签名', 'APK identity, version and original signer'),
              'implementation': 'implemented', 'verification': 'passed', 'pending': words('真实手机覆盖安装', 'Physical in-place upgrade')},
         ],
@@ -91,7 +92,7 @@ def android(*, verify_web=True):
         'pending': [words('真机录音上传、JWD 同步和原签名覆盖安装待复核。',
                           'Physical recording upload, JWD sync, and updating on a handset await verification.')],
         'installation': words('直接覆盖安装当前 Teno；保留本机录音和账号。', 'Install over the existing Teno app to keep local recordings and the account.'),
-        'dependency': words('依赖共享后端的工作空间与录音笔记更新（迁移 014）。', 'Requires the shared backend workspace and recording note update (migration 014).'),
+        'dependency': manifest.get('dependency', words('依赖当前共享后端。', 'Requires the current shared backend.')),
         'assets': [],
     }
     files = [{**evidence(APK, 'apk', f'Android {VERSION} / {CODE} 原签名包', f'Android {VERSION} / {CODE} original-signer APK'),
@@ -102,6 +103,9 @@ def android(*, verify_web=True):
              evidence(SCREENSHOTS / 'workspace-home-zh.png', 'screenshot', '个人空间首页', 'Personal workspace home'),
              evidence(SCREENSHOTS / 'recorder-offline-home-zh.png', 'screenshot', '录音卡离线同步状态', 'Offline recorder sync on Home'),
              evidence(SCREENSHOTS / 'cloud-processing-zh.png', 'screenshot', '云端处理设置', 'Cloud processing settings')]
+    if (SCREENSHOTS / 'topics-right-zh.png').is_file():
+        files.append(evidence(SCREENSHOTS / 'topics-right-zh.png', 'screenshot',
+                              '笔记右侧主题目录', 'Right-side note topics'))
     return {'report': report, 'files': files}
 
 
