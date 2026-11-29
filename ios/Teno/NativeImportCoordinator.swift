@@ -6,37 +6,26 @@ import AVFoundation
 import PDFKit
 import Vision
 
-@MainActor final class NativeImportCoordinator: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+@MainActor final class NativeImportCoordinator: NSObject, UIDocumentPickerDelegate, PHPickerViewControllerDelegate {
     let store: NativeStore, uploads: UploadQueue
     let presenter: () -> UIViewController?
     private var continuation: CheckedContinuation<JSONObject,Error>?
-    private var owner = "", parent = "", template = "@default"
-    private var atMs: Int64 = 0
+    private var owner = "", template = "@default"
     private var generationOptions: JSONObject = [:]
     init(store: NativeStore, uploads: UploadQueue, presenter: @escaping () -> UIViewController?) {
         self.store = store; self.uploads = uploads; self.presenter = presenter
     }
-    func open(source: String, parent: String = "", atMs: Int64 = 0, template: String = "@default", generationOptions: JSONObject = [:]) async throws -> JSONObject {
+    func open(source: String, template: String = "@default", generationOptions: JSONObject = [:]) async throws -> JSONObject {
         guard continuation == nil, !store.scope.isEmpty, var view = presenter() else { throw RuntimeFailure("IMPORT_BUSY", "Sign in and close the current import before trying again.") }
         while let shown = view.presentedViewController { view = shown }
-        let requestedOwner = store.scope
-        let folder = try store.checkedWorkspaceFolder(generationOptions["folder_id"] as? String ??
-            (source == "camera" ? "" : store.workspaceFolder))
-        if source == "camera" {
-            guard UIImagePickerController.isSourceTypeAvailable(.camera) else { throw RuntimeFailure("CAMERA", "A camera is not available on this device.") }
-            let granted = await AVCaptureDevice.requestAccess(for:.video)
-            guard granted else { throw RuntimeFailure("CAMERA_PERMISSION", "Allow camera access in Settings.") }
-        }
-        guard requestedOwner == store.scope else { throw RuntimeFailure("ACCOUNT_CHANGED", "The account changed.") }
-        owner = requestedOwner; self.parent = parent; self.atMs = max(0,atMs); self.template = template
+        let folder = try store.checkedWorkspaceFolder(generationOptions["folder_id"] as? String ?? store.workspaceFolder)
+        owner = store.scope; self.template = template
         self.generationOptions = generationOptions
         self.generationOptions["folder_id"] = folder
         return try await withCheckedThrowingContinuation { result in
             continuation = result
-            if source == "camera" {
-                let camera = UIImagePickerController(); camera.sourceType = .camera; camera.delegate = self; view.present(camera,animated:true)
-            } else if source == "photos" {
-                var configuration = PHPickerConfiguration(); configuration.filter = .images; configuration.selectionLimit = parent.isEmpty ? 20 : 1
+            if source == "photos" {
+                var configuration = PHPickerConfiguration(); configuration.filter = .images; configuration.selectionLimit = 20
                 let picker = PHPickerViewController(configuration:configuration); picker.delegate = self; view.present(picker,animated:true)
             } else {
                 let picker = UIDocumentPickerViewController(forOpeningContentTypes:source == "audio" ? [.audio,.movie] : [.item],asCopy:false)
@@ -77,22 +66,12 @@ import Vision
     }
     private func finish(_ urls: [URL], removeCopies: Bool = false) {
         guard let result = continuation else { return }; continuation = nil
-        let scope = owner, parent = self.parent, position = atMs, chosenTemplate = template, options = generationOptions
+        let scope = owner, chosenTemplate = template, options = generationOptions
         Task {
             defer { if removeCopies { urls.forEach { try? FileManager.default.removeItem(at:$0) } } }
-            do { result.resume(returning:try await stage(urls, owner:scope, parent:parent, atMs:position,
-                template:chosenTemplate, options:options)) }
+            do { result.resume(returning:try await stage(urls, owner:scope, template:chosenTemplate, options:options)) }
             catch { result.resume(throwing:error) }
         }
-    }
-    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { picker.dismiss(animated:true); cancel() }
-    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey:Any]) {
-        picker.dismiss(animated:true)
-        do {
-            guard let image = info[.originalImage] as? UIImage, let data = image.jpegData(compressionQuality:0.92) else { throw RuntimeFailure("CAMERA", "The photo could not be saved.") }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Photo-" + UUID().uuidString + ".jpg")
-            try data.write(to:url,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]); finish([url],removeCopies:true)
-        } catch { continuation?.resume(throwing:error); continuation = nil }
     }
     static func kind(_ ext: String) -> String? {
         if ["wav","mp3","m4a","aac","flac","ogg","mp4","mov","3gp","webm"].contains(ext) { return "recording" }
@@ -101,7 +80,7 @@ import Vision
         if ext == "ics" { return "calendar" }
         return nil
     }
-    func stage(_ urls: [URL], owner: String, parent: String = "", atMs: Int64 = 0,
+    func stage(_ urls: [URL], owner: String,
                incoming: [String:JSONObject] = [:], template: String = "@default", options: JSONObject = [:]) async throws -> JSONObject {
         guard owner == store.scope, !owner.isEmpty else { throw RuntimeFailure("ACCOUNT_CHANGED", "Sign in to the original account before importing.") }
         guard urls.count <= 20 else { throw RuntimeFailure("IMPORT_LIMIT", "Choose up to 20 files at a time.") }
@@ -166,7 +145,6 @@ import Vision
                 draft["kind"] = kind == "recording" ? "recording" : "file"
                 draft["size"] = try target.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
                 draft["source"] = "import"; draft["filename"] = kind == "image" ? (title as NSString).deletingPathExtension + ".jpg" : title
-                draft["parent_local_id"] = parent; draft["at_ms"] = atMs
                 try store.save(draft); created[created.count-1] = draft; results.append(draft)
             }
         } catch {

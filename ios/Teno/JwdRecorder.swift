@@ -620,7 +620,7 @@ import JwdVtrSDK
     private func listNext() {
         if !directories.isEmpty { let dir = directories.removeFirst(); listingDirectory = dir; send { self.sdk.getDirFiles(dir) }; timeout("The recorder file list did not arrive."); return }
         if ownershipListing { ownershipListing = false; ownershipReading = true; transferQueue = files; nextTransfer(); return }
-        transferQueue = files.filter { (($0["duration"] as? Int) ?? 0) <= 3600 }
+        transferQueue = files
         nextTransfer()
     }
     func onDirFiles(_ list: [JWDFileInfo], dir: String, total: Int32) {
@@ -642,7 +642,7 @@ import JwdVtrSDK
         timeout("The transfer did not start. The original stays on your recorder.", seconds:30)
     }
     func onTransStart(_ fileName: String, fileLen: Int) {
-        guard receiving, fileName == string(transfer?["name"]), fileLen > 0, fileLen <= 100 * 1024 * 1024 else { transferError("Invalid recorder file length."); return }
+        guard receiving, fileName == string(transfer?["name"]), fileLen > 0 else { transferError("Invalid recorder file length."); return }
         do {
             expected = Int64(fileLen); received = 0
             transferCRC = 0
@@ -655,7 +655,7 @@ import JwdVtrSDK
     }
     func onFileData(_ data: Data, fileName: String) {
         guard receiving, expected > 0, fileName == string(transfer?["name"]),
-              let handle = transferHandle, received + Int64(data.count) <= expected else {
+              let handle = transferHandle, Int64(data.count) <= expected - received else {
             transferError("Unexpected or excess recorder audio. No upload was queued."); return
         }
         do {
@@ -713,8 +713,8 @@ import JwdVtrSDK
                     else { try await Task.detached(priority:.userInitiated) { try StrictAudio.decodeOpus(input,output:output) }.value }
                     guard generation == transferGeneration, owner == store.scope else { try? FileManager.default.removeItem(at:output); return }
                     let duration = try await AVURLAsset(url:output).load(.duration).seconds
-                    guard duration.isFinite, duration > 0, duration <= 3600 else {
-                        try? FileManager.default.removeItem(at:output); throw RuntimeFailure("INVALID_AUDIO","Recorder audio is invalid or longer than 60 minutes.")
+                    guard duration.isFinite, duration > 0 else {
+                        try? FileManager.default.removeItem(at:output); throw RuntimeFailure("INVALID_AUDIO","Invalid recorder audio duration.")
                     }
                     draft["duration_ms"] = Int64(duration * 1000); draft["notes"] = note
                     draft["template_id"] = store.preferences.string(forKey:"note.template." + store.scope + ".jwd:" + deviceId + "|" + string(entry["name"])) ?? "@default"

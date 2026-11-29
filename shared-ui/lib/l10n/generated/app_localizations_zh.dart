@@ -1097,8 +1097,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get labelf4e08fefef74 => '个人资料';
 
   @override
-  String get labela7c41425ec04 =>
-      '手机录音最多 54 分钟；JWD 蓝牙导入最多 60 分钟 / 100 MiB；音频文件导入最多 120 分钟 / 250 MiB。';
+  String get labela7c41425ec04 => '手机录音最多 54 分钟，导入音频文件最多 120 分钟 / 250 MiB。';
 
   @override
   String get labeld84eebada93e => '照片';
@@ -2235,9 +2234,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get label56293b946edb => '尚未确认录音状态，请刷新设备状态。';
-
-  @override
-  String get label99cb9dbb575f => '录音须少于 60 分钟。测试连接时可录制 10–30 秒。';
 
   @override
   String get label582e2241c5e0 => '请刷新设备文件列表';

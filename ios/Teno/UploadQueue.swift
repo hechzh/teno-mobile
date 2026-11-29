@@ -132,7 +132,9 @@ import UserNotifications
                 try await refreshed
                 guard owner == store.scope, attemptGeneration == generation, !paused, hasNetwork,
                       let latest = try? store.draft(id), requested(latest) else { return }
-                var request = try api.makeRequest("POST", string(next["kind"]) == "file" ? "/api/v1/files" : "/api/v1/recordings")
+                let path = string(next["kind"]) == "file" ? "/api/v1/files" :
+                    string(next["source"]) == "jwd_ble" ? "/api/v1/recordings/device-upload" : "/api/v1/recordings"
+                var request = try api.makeRequest("POST", path)
                 request.setValue("multipart/form-data; boundary=" + payload.boundary, forHTTPHeaderField: "Content-Type")
                 var draft = latest
                 draft["status"] = "uploading"

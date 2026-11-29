@@ -97,8 +97,8 @@ import QuickLook
             }
             store.preferences.set(enabled,forKey:key("lock")); return ["enabled":enabled]
         case "calendar": return try await readCalendar()
-        case "import", "photo":
-            return try await importer.open(source:command == "photo" ? "camera" : string(args["source"]), parent:command == "photo" ? string(args["local_id"] ?? args["id"]) : "", atMs:(args["at_ms"] as? NSNumber)?.int64Value ?? 0, template:string(args["template_id"]).isEmpty ? "@default" : string(args["template_id"]), generationOptions:args)
+        case "import":
+            return try await importer.open(source:string(args["source"]), template:string(args["template_id"]).isEmpty ? "@default" : string(args["template_id"]), generationOptions:args)
         case "accept_imports": return try await importer.acceptPending(options:args)
         case "dictate":
             guard !runtime.phone.active else { throw RuntimeFailure("CAPTURE_ACTIVE", "Finish the recording before using voice input.") }

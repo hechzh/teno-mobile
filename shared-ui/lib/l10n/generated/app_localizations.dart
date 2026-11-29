@@ -2249,7 +2249,7 @@ abstract class AppLocalizations {
   /// No description provided for @labela7c41425ec04.
   ///
   /// In en, this message translates to:
-  /// **'Phone recordings: up to 54 minutes. JWD Bluetooth imports: up to 60 minutes / 100 MiB. Audio file imports: up to 120 minutes / 250 MiB.'**
+  /// **'Phone recordings: up to 54 minutes. Audio file imports: up to 120 minutes / 250 MiB.'**
   String get labela7c41425ec04;
 
   /// No description provided for @labeld84eebada93e.
@@ -4501,12 +4501,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Recording has not been confirmed. Refresh device status.'**
   String get label56293b946edb;
-
-  /// No description provided for @label99cb9dbb575f.
-  ///
-  /// In en, this message translates to:
-  /// **'Recordings must be under 60 minutes. For a connection test, record 10–30 seconds.'**
-  String get label99cb9dbb575f;
 
   /// No description provided for @label582e2241c5e0.
   ///

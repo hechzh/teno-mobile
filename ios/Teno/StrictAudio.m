@@ -20,12 +20,14 @@ static BOOL fail(NSError **error, NSString *message) {
     int code = 0; OpusDecoder *decoder = opus_decoder_create(16000, 1, &code);
     unsigned char frame[80], header[44] = {0}; opus_int16 pcm[5760];
     size_t got; uint32_t count = 0; BOOL valid = decoder && code == OPUS_OK;
+    BOOL exceedsWaveSize = NO;
     if (fwrite(header, 1, 44, dst) != 44) valid = NO;
     while (valid && (got = fread(frame, 1, 80, src)) > 0) {
         if (got != 80) { valid = NO; break; }
         int samples = opus_decode(decoder, frame, 80, pcm, 5760, 0);
         // Never insert PLC or skip a damaged frame in a final recording.
-        if (samples != 320 || count + 640 > 60 * 60 * 32000 || fwrite(pcm, 2, samples, dst) != (size_t)samples) { valid = NO; break; }
+        if (count > UINT32_MAX - 36 - 640) { exceedsWaveSize = YES; valid = NO; break; }
+        if (samples != 320 || fwrite(pcm, 2, samples, dst) != (size_t)samples) { valid = NO; break; }
         count += 640;
     }
     if (ferror(src) || count == 0) valid = NO;
@@ -39,7 +41,10 @@ static BOOL fail(NSError **error, NSString *message) {
     }
     if (decoder) opus_decoder_destroy(decoder);
     fclose(src); if (fclose(dst)) valid=NO;
-    if (!valid) { [[NSFileManager defaultManager] removeItemAtURL:output error:nil]; return fail(error, @"A damaged or unsupported Opus frame was found. No upload was queued."); }
+    if (!valid) {
+        [[NSFileManager defaultManager] removeItemAtURL:output error:nil];
+        return fail(error, exceedsWaveSize ? @"Decoded audio exceeds the WAV format size." : @"A damaged or unsupported Opus frame was found. No upload was queued.");
+    }
     return YES;
 }
 + (NSString *)crc32:(NSURL *)input error:(NSError **)error {

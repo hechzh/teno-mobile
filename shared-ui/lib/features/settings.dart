@@ -479,7 +479,7 @@ class HelpPage extends StatelessWidget {
           ),
           SizedBox(height: 16),
           UiText(
-            'Phone recordings: up to 54 minutes. JWD Bluetooth imports: up to 60 minutes / 100 MiB. Audio file imports: up to 120 minutes / 250 MiB.',
+            'Phone recordings: up to 54 minutes. Audio file imports: up to 120 minutes / 250 MiB.',
           ),
           SizedBox(height: 16),
           UiText(
