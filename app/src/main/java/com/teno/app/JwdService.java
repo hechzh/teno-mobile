@@ -530,10 +530,9 @@ public final class JwdService extends Service implements JwdBle.Listener {
     private void nextSyncFile()throws Exception{
         if(!syncing||recordState!=0)return;
         if(!syncScope.equals(store.scope())){syncFailed("Account changed. Reconnect to sync.");return;}
-        while(!syncFiles.isEmpty()){
-            JSONObject file=syncFiles.remove(0);long seconds=file.optLong("seconds");
-            if(seconds<=0||seconds>3600){syncError="A device file cannot be synced automatically. Check Device recordings (60-minute recorder limit).";continue;}
-            downloadFile(file.optString("dir"),file.optString("name"),seconds);return;
+        if(!syncFiles.isEmpty()){
+            JSONObject file=syncFiles.remove(0);
+            downloadFile(file.optString("dir"),file.optString("name"),file.optLong("seconds"));return;
         }
         syncing=false;
         if(!syncTarget.isEmpty()&&lastDraft.isEmpty()){
@@ -546,10 +545,11 @@ public final class JwdService extends Service implements JwdBle.Listener {
     private void download(Intent i)throws Exception{
         if(store.scope().isEmpty()||store.token("access_token").isEmpty())throw new IOException("Sign in first. Imported recordings are saved to that account on this phone.");
         if(recordState!=0)throw new IOException("Stop recording and refresh device status first");
-        String name=JwdProtocol.part(i.getStringExtra("file")),dir=JwdProtocol.part(i.getStringExtra("dir"));long seconds=-1;
-        for(JSONObject f:files)if(directory.equals(dir)&&f.optString("name").equals(name))seconds=f.optLong("seconds");
-        if(seconds<0)throw new IOException("Refresh the device file list");if(seconds>3600)throw new IOException("Recordings must be under 60 minutes. For a connection test, record 10–30 seconds.");
-        downloadFile(dir,name,seconds);
+        String name=JwdProtocol.part(i.getStringExtra("file")),dir=JwdProtocol.part(i.getStringExtra("dir"));
+        for(JSONObject f:files)if(directory.equals(dir)&&f.optString("name").equals(name)){
+            downloadFile(dir,name,f.optLong("seconds"));return;
+        }
+        throw new IOException("Refresh the device file list");
     }
     private void downloadFile(String dir,String name,long seconds)throws Exception{
         if(store.scope().isEmpty())throw new IOException("Sign in before syncing to this phone.");

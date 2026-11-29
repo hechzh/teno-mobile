@@ -126,7 +126,7 @@ void main() {
       host.overrides['/api/v1/recordings/record-1/notes'] = {
         'items': [generated],
       };
-      await openNotes(tester, host);
+      await openNotes(tester, host, web: false);
       expect(find.text(data['summary']), findsOneWidget);
       expect(find.text(data['body']), findsNothing);
       expect(
@@ -142,11 +142,15 @@ void main() {
       expect(find.text('Transcript excerpt'), findsNothing);
       expect(find.text('Private source snapshot'), findsNothing);
       expect(find.text('[Proposed] Draft a test plan.'), findsOneWidget);
-      await tester.ensureVisible(find.text('Topics'));
-      await tester.tap(find.text('Topics'));
+      expect(find.text('Topics'), findsNothing);
+      await tester.tap(find.byTooltip('Topics'));
       await tester.pumpAndSettle();
+      final drawer = tester.getRect(find.byType(Drawer));
+      expect(drawer.left, greaterThan(0));
+      expect(drawer.right, closeTo(390, .01));
       await tester.tap(find.widgetWithText(ListTile, 'Funding questions'));
       await tester.pumpAndSettle();
+      expect(find.byType(Drawer), findsNothing);
       expect(find.text('Funding questions').hitTestable(), findsOneWidget);
       final source = find.text('View source').last;
       await tester.ensureVisible(source);
@@ -156,6 +160,48 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('wide notes keep the topics visible while the body jumps', (
+    tester,
+  ) async {
+    final host = NotesHost(), generated = narrativeNote();
+    final data = object(generated['data']);
+    final chapters = rows(data['chapters']);
+    chapters.first['body'] = List.filled(
+      40,
+      'Test the import flow before making a commitment.',
+    ).join(' ');
+    data['chapters'] = chapters;
+    generated['data'] = data;
+    host.overrides['/api/v1/recordings/record-1/notes'] = {
+      'items': [generated],
+    };
+    await openNotes(tester, host);
+    tester.view.physicalSize = const Size(1280, 720);
+    await tester.pumpAndSettle();
+
+    final noteBody = find.byKey(const ValueKey('web-notes-scroll'));
+    final heading = find.text('Topics');
+    final chapter = find.descendant(
+      of: noteBody,
+      matching: find.text('Funding questions'),
+    );
+    final initialHeading = tester.getTopLeft(heading);
+    expect(initialHeading.dx, greaterThan(tester.getTopRight(noteBody).dx));
+    expect(find.byTooltip('Topics'), findsNothing);
+    expect(chapter.hitTestable(), findsNothing);
+
+    await tester.tap(find.widgetWithText(ListTile, 'Funding questions'));
+    await tester.pumpAndSettle();
+    expect(chapter.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(heading), initialHeading);
+    expect(find.byType(Drawer), findsNothing);
+
+    await tester.tap(find.text('Source'));
+    await tester.pumpAndSettle();
+    expect(heading, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'narrative copy and editor keep overview, full prose and extracts',
@@ -280,8 +326,7 @@ void main() {
       tester.view.physicalSize = const Size(360, 800);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.text('Topics'));
-      await tester.tap(find.text('Topics'));
+      await tester.tap(find.byTooltip('Topics'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, 'Funding questions'));
       await tester.pumpAndSettle();
@@ -307,8 +352,7 @@ void main() {
       );
       expect(find.text('Review the onboarding copy.'), findsOneWidget);
       expect(find.text('Transcript excerpt'), findsOneWidget);
-      await tester.ensureVisible(find.text('Topics'));
-      await tester.tap(find.text('Topics'));
+      await tester.tap(find.byTooltip('Topics'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ListTile, 'Launch timeline'));
       await tester.pumpAndSettle();
@@ -366,6 +410,7 @@ void main() {
       expect(find.text('Saved manual note.'), findsOneWidget);
       expect(find.text('Overview'), findsNothing);
       expect(find.text('Topics'), findsNothing);
+      expect(find.byTooltip('Topics'), findsNothing);
     },
   );
 
@@ -530,8 +575,7 @@ void main() {
       tester.view.physicalSize = const Size(360, 800);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(find.text('Topics'));
-      await tester.tap(find.text('Topics'));
+      await tester.tap(find.byTooltip('Topics'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Close'));

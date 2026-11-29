@@ -16,7 +16,6 @@ public final class JwdProtocol {
     public static final UUID WRITE=UUID.fromString("001120a2-2233-4455-6677-889912345678");
     public static final UUID COMMAND=UUID.fromString("001120a3-2233-4455-6677-889912345678");
     public static final UUID CCCD=UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
-    public static final long MAX_BYTES=100L*1024*1024;
     /** Name is a hint from the supplied SDK, never proof of the GATT service. */
     public static boolean candidateName(String name){
         if(name==null)return false;String n=name.trim().toUpperCase(Locale.ROOT);
@@ -62,14 +61,14 @@ public final class JwdProtocol {
         private final MessageDigest digest;
         private long received;private boolean ended,closed;private String deviceCrc="";
         public Receiver(File file,long expected)throws IOException{
-            if(expected<=0||expected>MAX_BYTES)throw new IOException("File size is invalid or exceeds 100 MiB");
+            if(expected<=0)throw new IOException("Invalid recorder file length");
             try{digest=MessageDigest.getInstance("SHA-256");}
             catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
             this.file=file;this.expected=expected;out=new FileOutputStream(file,false);
         }
         public long received(){return received;}
         public void write(byte[] b)throws IOException{
-            if(closed||received+b.length>expected)throw new IOException("Received data exceeds the declared file length");
+            if(closed||b.length>expected-received)throw new IOException("Received data exceeds the declared file length");
             out.write(b);checksum.update(b,0,b.length);digest.update(b);received+=b.length;
         }
         public void end(String value)throws IOException{String next=crc(value);if(ended&&!deviceCrc.equals(next))throw new IOException("The final checksum does not match");deviceCrc=next;ended=true;}

@@ -122,6 +122,7 @@ final class UploadQueue {
             synchronized(Store.class){draft=store.draft(id);store.freezeGeneration(draft);draft.put("template_frozen",true).put("status","uploading").put("upload_attempts",draft.optInt("upload_attempts")+1).remove("error");store.save(draft);}
             File audio=new File(draft.getString("path"));if(!audio.isFile()||audio.length()==0)throw new IOException("No valid audio file found");
             boolean document=draft.optString("kind").equals("file");
+            boolean recorder=draft.optString("source").equals("jwd_ble");
             JSONObject fields=new JSONObject().put("client_id",draft.optString("upload_client_id",id));
             fields.put("template_id",draft.optString("template_id","teno:brief"));
             if (!draft.optString("folder_id").isEmpty()) fields.put("folder_id",draft.getString("folder_id"));
@@ -131,7 +132,8 @@ final class UploadQueue {
             if(document){String parent=parentRecording(store,draft);if(!parent.isEmpty())fields.put("recording_id",parent);if(draft.has("at_ms"))fields.put("at_ms",String.valueOf(draft.getLong("at_ms")));}
             else fields.put("title",draft.getString("title")).put("language",store.language()).put("personal_mode","true").put("template_id",draft.optString("template_id","@default")).put("source",draft.optString("source").equals("import")?"import":draft.optString("source").equals("jwd_ble")?"device":"phone");
             uploadPercent=-1;
-            JSONObject result=api.upload(document?"/api/v1/files":"/api/v1/recordings",audio,document?draft.getString("title"):audio.getName(),fields,(sent,total)->{uploadPercent=total>0?(int)(sent*100/total):-1;TransferService.message="Uploading "+(total==0?0:sent*100/total)+"%";progress.update(TransferService.message);});
+            String path=document?"/api/v1/files":recorder?"/api/v1/recordings/device-upload":"/api/v1/recordings";
+            JSONObject result=api.upload(path,audio,document?draft.getString("title"):audio.getName(),fields,(sent,total)->{uploadPercent=total>0?(int)(sent*100/total):-1;TransferService.message="Uploading "+(total==0?0:sent*100/total)+"%";progress.update(TransferService.message);});
             if(!owner.equals(store.scope()))return;
             synchronized(Store.class){draft=store.draft(id);draft.put(document?"file_id":"recording_id",result.getString(document?"file_id":"recording_id")).put("job_id",result.isNull("job_id")?"":result.optString("job_id")).put("status",result.isNull("job_id")?"uploaded":"processing").put("upload_requested",false);store.save(draft);}
             if(!document&&!draft.optString("notes").trim().isEmpty()){

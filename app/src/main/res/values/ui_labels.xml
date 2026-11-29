@@ -337,7 +337,7 @@
   <string name="ui_labelbb6591385f67" formatted="false">Pause recording</string>
   <string name="ui_label02457c055802" formatted="false">Pause transfer</string>
   <string name="ui_labelf4e08fefef74" formatted="false">Personalization</string>
-  <string name="ui_labela7c41425ec04" formatted="false">Phone recordings: up to 54 minutes. JWD Bluetooth imports: up to 60 minutes / 100 MiB. Audio file imports: up to 120 minutes / 250 MiB.</string>
+  <string name="ui_labela7c41425ec04" formatted="false">Phone recordings: up to 54 minutes. Audio file imports: up to 120 minutes / 250 MiB.</string>
   <string name="ui_labeld84eebada93e" formatted="false">Photo</string>
   <string name="ui_label5e3147ab51e0" formatted="false">Photos</string>
   <string name="ui_labelcf4166250b80" formatted="false">Plain text</string>
@@ -710,7 +710,6 @@
   <string name="ui_label73f3b91129b4" formatted="false">Not enough phone storage to receive and decode this file</string>
   <string name="ui_labela67fbae8b37e" formatted="false">Recorder busy. Wait for the current action to finish.</string>
   <string name="ui_label56293b946edb" formatted="false">Recording has not been confirmed. Refresh device status.</string>
-  <string name="ui_label99cb9dbb575f" formatted="false">Recordings must be under 60 minutes. For a connection test, record 10–30 seconds.</string>
   <string name="ui_label582e2241c5e0" formatted="false">Refresh the device file list</string>
   <string name="ui_label6de22cdd3fbe" formatted="false">Save a device key before connecting</string>
   <string name="ui_label3d0eedf458fb" formatted="false">Sign in before syncing to this phone.</string>

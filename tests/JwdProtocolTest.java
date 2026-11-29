@@ -35,7 +35,10 @@ public final class JwdProtocolTest {
             try(JwdProtocol.Receiver r=new JwdProtocol.Receiver(dir.resolve("short.raw").toFile(),10)){r.write(bytes);r.end("CBF43926");rejects(r::finish,"truncated_file_blocked");}
             try(JwdProtocol.Receiver r=new JwdProtocol.Receiver(dir.resolve("extra.raw").toFile(),8)){rejects(()->r.write(bytes),"overflow_blocked");}
             try(JwdProtocol.Receiver r=new JwdProtocol.Receiver(dir.resolve("legacy.raw").toFile(),9)){r.write(bytes);r.end(null);check(r.finish().verification().equals("length_only"),"legacy_crc_not_falsely_verified");}
-            rejects(()->new JwdProtocol.Receiver(dir.resolve("large.raw").toFile(),JwdProtocol.MAX_BYTES+1),"size_bound");
+            try(JwdProtocol.Receiver r=new JwdProtocol.Receiver(dir.resolve("large.raw").toFile(),262144001L)){
+                r.write(bytes);r.end("CBF43926");rejects(r::finish,"large_recording_still_requires_complete_transfer");
+            }
+            rejects(()->new JwdProtocol.Receiver(dir.resolve("empty.raw").toFile(),0),"empty_file_rejected");
             rejects(()->JwdProtocol.crc("bad"),"malformed_crc_blocked");
             System.out.println("ALL "+count+" CHECKS PASSED");
         }finally{try(java.util.stream.Stream<Path> files=Files.list(dir)){for(Path file:(Iterable<Path>)files::iterator)Files.deleteIfExists(file);}Files.delete(dir);}

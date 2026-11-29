@@ -339,7 +339,7 @@ final class UiLocaleLabels {
       case "Pause recording": return R.string.ui_labelbb6591385f67;
       case "Pause transfer": return R.string.ui_label02457c055802;
       case "Personalization": return R.string.ui_labelf4e08fefef74;
-      case "Phone recordings: up to 54 minutes. JWD Bluetooth imports: up to 60 minutes / 100 MiB. Audio file imports: up to 120 minutes / 250 MiB.": return R.string.ui_labela7c41425ec04;
+      case "Phone recordings: up to 54 minutes. Audio file imports: up to 120 minutes / 250 MiB.": return R.string.ui_labela7c41425ec04;
       case "Photo": return R.string.ui_labeld84eebada93e;
       case "Photos": return R.string.ui_label5e3147ab51e0;
       case "Plain text": return R.string.ui_labelcf4166250b80;
@@ -712,7 +712,6 @@ final class UiLocaleLabels {
       case "Not enough phone storage to receive and decode this file": return R.string.ui_label73f3b91129b4;
       case "Recorder busy. Wait for the current action to finish.": return R.string.ui_labela67fbae8b37e;
       case "Recording has not been confirmed. Refresh device status.": return R.string.ui_label56293b946edb;
-      case "Recordings must be under 60 minutes. For a connection test, record 10–30 seconds.": return R.string.ui_label99cb9dbb575f;
       case "Refresh the device file list": return R.string.ui_label582e2241c5e0;
       case "Save a device key before connecting": return R.string.ui_label6de22cdd3fbe;
       case "Sign in before syncing to this phone.": return R.string.ui_label3d0eedf458fb;

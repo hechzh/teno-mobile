@@ -337,7 +337,7 @@
   <string name="ui_labelbb6591385f67" formatted="false">暂停录音</string>
   <string name="ui_label02457c055802" formatted="false">暂停传输</string>
   <string name="ui_labelf4e08fefef74" formatted="false">个人资料</string>
-  <string name="ui_labela7c41425ec04" formatted="false">手机录音最多 54 分钟；JWD 蓝牙导入最多 60 分钟 / 100 MiB；音频文件导入最多 120 分钟 / 250 MiB。</string>
+  <string name="ui_labela7c41425ec04" formatted="false">手机录音最多 54 分钟，导入音频文件最多 120 分钟 / 250 MiB。</string>
   <string name="ui_labeld84eebada93e" formatted="false">照片</string>
   <string name="ui_label5e3147ab51e0" formatted="false">照片</string>
   <string name="ui_labelcf4166250b80" formatted="false">纯文本</string>
@@ -710,7 +710,6 @@
   <string name="ui_label73f3b91129b4" formatted="false">手机空间不足，无法接收和解码此文件</string>
   <string name="ui_labela67fbae8b37e" formatted="false">录音设备忙，请等待当前操作完成。</string>
   <string name="ui_label56293b946edb" formatted="false">尚未确认录音状态，请刷新设备状态。</string>
-  <string name="ui_label99cb9dbb575f" formatted="false">录音须少于 60 分钟。测试连接时可录制 10–30 秒。</string>
   <string name="ui_label582e2241c5e0" formatted="false">请刷新设备文件列表</string>
   <string name="ui_label6de22cdd3fbe" formatted="false">连接前请先保存设备密钥</string>
   <string name="ui_label3d0eedf458fb" formatted="false">同步到此手机前请先登录。</string>

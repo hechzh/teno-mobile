@@ -30,7 +30,7 @@ final class PersonalRuntime {
     final android.content.SharedPreferences prefs;
     private Result<String> pickerResult,authResult;
     private JSONObject pickerArgs=new JSONObject(); private String pickerOwner="";
-    private File cameraFile; private View lockCover; private boolean unlocked,authenticating,enablingLock;
+    private View lockCover; private boolean unlocked,authenticating,enablingLock;
     private long pausedAt; private String unlockedScope="";
     private MediaRecorder voice; private File voiceFile; private AlertDialog voiceDialog;
     PersonalRuntime(NativeRuntime r){runtime=r;activity=r.activity;store=r.store;prefs=activity.getSharedPreferences("teno.personal",0);}
@@ -106,10 +106,10 @@ final class PersonalRuntime {
                 if(args.optBoolean("enabled")&&android.os.Build.VERSION.SDK_INT>=33)activity.permissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},save,e->result.error(runtime.failure(e)));else save.run();return;
             }
             if(command.equals("storage")){runtime.work(result,()->{long bytes=0;JSONArray drafts=store.drafts();for(int i=0;i<drafts.length();i++)bytes+=new File(drafts.getJSONObject(i).getString("path")).length();return new JSONObject().put("local_bytes",bytes).put("cache_bytes",cacheSize(new File(activity.getCacheDir(),"exports"))).toString();});return;}
-            if(command.equals("import")||command.equals("photo")){
+            if(command.equals("import")){
                 runtime.signedIn();args.put("folder_id",store.checkedWorkspaceFolder(
-                    args.optString("folder_id",command.equals("photo") ? "" : store.workspaceFolder())));
-                pick(command,args,result);return;
+                    args.optString("folder_id",store.workspaceFolder())));
+                pick(args,result);return;
             }
             if(command.equals("pending_imports")){JSONArray list=pending(),safe=new JSONArray();for(int i=0;i<list.length();i++){JSONObject v=list.getJSONObject(i);safe.put(new JSONObject().put("id",v.getString("id")).put("title",v.getString("title")).put("size",v.getLong("size")));}result.success(new JSONObject().put("items",safe).put("error",prefs.getString("incoming_error","")).toString());return;}
             if(command.equals("accept_imports")){
@@ -235,15 +235,9 @@ final class PersonalRuntime {
             return new JSONObject().put("id",draft.getString("id")).put("type","local").put("title",title);
         }finally{if(!done)file.delete();}
     }
-    private void pick(String command,JSONObject args,Result<String> result)throws Exception{
+    private void pick(JSONObject args,Result<String> result)throws Exception{
         if(pickerResult!=null)throw new IOException("Finish the current import first.");pickerResult=result;pickerArgs=args;pickerOwner=store.scope();
         try{
-            if(command.equals("photo")){
-                File folder=new File(activity.getCacheDir(),"exports");folder.mkdirs();cameraFile=new File(folder,"photo-"+UUID.randomUUID()+".jpg");
-                Uri uri=FileProvider.getUriForFile(activity,activity.getPackageName()+".exports",cameraFile);
-                Intent intent=new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                activity.startActivityForResult(intent,721);return;
-            }
             boolean photos=args.optString("source").equals("photos");Intent intent;
             if(photos&&android.os.Build.VERSION.SDK_INT>=33){
                 intent=new Intent(MediaStore.ACTION_PICK_IMAGES).putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX,Math.min(20,MediaStore.getPickImagesMaxLimit()));
@@ -260,17 +254,16 @@ final class PersonalRuntime {
             if(ok){unlocked=true;unlockedScope=store.scope();if(enablingLock)prefs.edit().putBoolean(key("lock"),true).commit();hideLock();}
             if(authResult!=null){Result<String> callback=authResult;authResult=null;if(ok)callback.success("{}");else callback.error(runtime.failure(new IOException("Unlock was cancelled.")));}enablingLock=false;return true;
         }
-        if(request!=720&&request!=721)return false;
+        if(request!=720)return false;
         Result<String> callback=pickerResult;pickerResult=null;if(callback==null)return true;
-        if(result!=Activity.RESULT_OK){callback.success("{\"items\":[]}");if(cameraFile!=null)cameraFile.delete();return true;}
+        if(result!=Activity.RESULT_OK){callback.success("{\"items\":[]}");return true;}
         JSONObject args=pickerArgs;String owner=pickerOwner;
         runtime.work(callback,()->{
             ArrayList<Uri> uris=new ArrayList<>();
-            if(request==721&&cameraFile!=null)uris.add(FileProvider.getUriForFile(activity,activity.getPackageName()+".exports",cameraFile));
-            else if(data!=null){if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++)uris.add(data.getClipData().getItemAt(i).getUri());else if(data.getData()!=null)uris.add(data.getData());}
+            if(data!=null){if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++)uris.add(data.getClipData().getItemAt(i).getUri());else if(data.getData()!=null)uris.add(data.getData());}
             if(uris.size()>20)throw new IOException("Import up to 20 files at a time.");JSONArray saved=new JSONArray();
             for(Uri uri:new LinkedHashSet<>(uris)){JSONObject staged=stage(uri);try{saved.put(saveStaged(staged,owner,args));}finally{pendingFile(staged).delete();}}
-            if(cameraFile!=null){cameraFile.delete();cameraFile=null;}return new JSONObject().put("items",saved).toString();
+            return new JSONObject().put("items",saved).toString();
         });return true;
     }
     private String calendar()throws Exception{

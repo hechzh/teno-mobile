@@ -820,11 +820,6 @@ class _RecorderSheetState extends State<RecorderSheet> {
                         children: [
                           for (final hint in [
                             (Icons.outlined_flag, 'Mark key moments'),
-                            if (widget.model.personalCore)
-                              (
-                                Icons.camera_alt_outlined,
-                                'Capture important visuals',
-                              ),
                             (Icons.edit_outlined, 'Type main ideas'),
                           ])
                             Padding(
@@ -932,29 +927,6 @@ class _RecorderSheetState extends State<RecorderSheet> {
                         ),
                       ],
                     ),
-                    if (widget.model.personalCore)
-                      Column(
-                        children: [
-                          CoreAction(
-                            Icons.camera_alt_outlined,
-                            'Photo',
-                            active
-                                ? () => perform(context, () async {
-                                    await widget.model.command('photo', {
-                                      'local_id': c.localId,
-                                      'at_ms': c.elapsedMs,
-                                    });
-                                  })
-                                : null,
-                            size: 60,
-                          ),
-                          const SizedBox(height: 8),
-                          const UiText(
-                            'Photo',
-                            style: TextStyle(color: muted, fontSize: 12),
-                          ),
-                        ],
-                      ),
                     Column(
                       children: [
                         CoreAction(

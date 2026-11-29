@@ -1157,7 +1157,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get labela7c41425ec04 =>
-      'Phone recordings: up to 54 minutes. JWD Bluetooth imports: up to 60 minutes / 100 MiB. Audio file imports: up to 120 minutes / 250 MiB.';
+      'Phone recordings: up to 54 minutes. Audio file imports: up to 120 minutes / 250 MiB.';
 
   @override
   String get labeld84eebada93e => 'Photo';
@@ -2375,10 +2375,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get label56293b946edb =>
       'Recording has not been confirmed. Refresh device status.';
-
-  @override
-  String get label99cb9dbb575f =>
-      'Recordings must be under 60 minutes. For a connection test, record 10–30 seconds.';
 
   @override
   String get label582e2241c5e0 => 'Refresh the device file list';

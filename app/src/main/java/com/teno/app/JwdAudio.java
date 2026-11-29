@@ -34,7 +34,7 @@ final class JwdAudio {
     static synchronized void decode(File source,File output,Progress progress)throws IOException{
         if(source.length()==0||source.length()%80!=0)throw new IOException("The final audio packet is incomplete");
         long frames=source.length()/80,pcmBytes=frames*640;
-        if(pcmBytes+44>JwdProtocol.MAX_BYTES)throw new IOException("Decoded audio exceeds the 100 MiB upload limit");
+        if(pcmBytes>0xffffffffL-36)throw new IOException("Decoded audio exceeds the WAV format size");
         boolean complete=false,initialized=false;
         try(RandomAccessFile out=new RandomAccessFile(output,"rw");DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(source)))){
             ASCDecoder decoder=ASCDecoder.getInstance();decoder.init((short)ASCDecoder.ASC_VI);initialized=true;
@@ -68,10 +68,9 @@ final class JwdAudio {
         draft.put("id",id).put("path",target.getAbsolutePath());
         try{
             if(format.equals("opus80"))decode(raw,target,progress);else Files.copy(raw.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);
-            if(target.length()>JwdProtocol.MAX_BYTES)throw new IOException("Audio exceeds the 100 MiB upload limit");
             MediaMetadataRetriever reader=new MediaMetadataRetriever();long duration;
             try{reader.setDataSource(target.getAbsolutePath());duration=Long.parseLong(reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));}finally{reader.release();}
-            if(duration<=0||duration>3600000)throw new IOException("Audio duration is invalid or exceeds 60 minutes");
+            if(duration<=0)throw new IOException("Invalid recorder audio duration");
             if(seconds>0&&Math.abs(duration-seconds*1000)>Math.max(3000,seconds*50))throw new IOException("Audio duration does not match the device file. The original file was kept.");
             draft.put("source","jwd_ble").put("jwd_device",address).put("jwd_directory",dir).put("jwd_file",name).put("jwd_crc32",crc).put("jwd_verification",verified.verification()).put("duration_ms",duration).put("source_bytes",raw.length());
             store.save(draft);return draft;

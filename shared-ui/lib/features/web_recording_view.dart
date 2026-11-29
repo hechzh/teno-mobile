@@ -570,45 +570,79 @@ class _WebRecordingPageState extends _PersonalRecordingPageState {
     ],
   );
 
-  Future<void> _topics() async {
-    final chapters = _chapters(_note);
-    final chosen = await _panel<int>(
-      'Topics',
-      (sheet) => ListView(
-        shrinkWrap: true,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              context.strings.topicCount(chapters.length),
-              style: TextStyle(color: _muted, fontSize: 12),
-            ),
+  Widget _topicDirectory(
+    List<Json> chapters, {
+    required ValueChanged<int> onSelected,
+    VoidCallback? onClose,
+  }) => Column(
+    children: [
+      ListTile(
+        contentPadding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+        title: Semantics(
+          header: true,
+          child: const UiText(
+            'Topics',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
-          for (var i = 0; i < chapters.length; i++)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Text(
-                '${i + 1}'.padLeft(2, '0'),
-                style: TextStyle(color: _green, fontSize: 12),
+        ),
+        trailing: onClose == null
+            ? null
+            : IconButton(
+                tooltip: ui(context, 'Close'),
+                onPressed: onClose,
+                icon: const Icon(Icons.close),
               ),
-              title: Text(
-                text(chapters[i]['title']),
-                style: const TextStyle(fontSize: 15),
-              ),
-              trailing: const Icon(Icons.chevron_right, size: 17),
-              onTap: () => Navigator.pop(sheet, i),
-            ),
-        ],
       ),
+      Expanded(
+        child: ListView.builder(
+          key: ValueKey('topic-directory-${_note['id']}'),
+          primary: false,
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+          itemCount: chapters.length,
+          itemBuilder: (_, index) => ListTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            title: Text(
+              text(chapters[index]['title']),
+              style: const TextStyle(fontSize: 14, height: 1.45),
+            ),
+            onTap: () => onSelected(index),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _topicDrawer(List<Json> chapters) => Drawer(
+    backgroundColor: _paper,
+    semanticLabel: ui(context, 'Topics'),
+    child: SafeArea(
+      child: Builder(
+        builder: (context) {
+          final close = Scaffold.of(context).closeEndDrawer;
+          return _topicDirectory(
+            chapters,
+            onClose: close,
+            onSelected: (index) {
+              close();
+              _jumpToTopic(index);
+            },
+          );
+        },
+      ),
+    ),
+  );
+
+  Future<void> _jumpToTopic(int index) async {
+    final anchor = _topicKeys[index]?.currentContext;
+    if (anchor == null || !anchor.mounted) return;
+    await Scrollable.ensureVisible(
+      anchor,
+      alignment: .04,
+      duration: const Duration(milliseconds: 250),
     );
-    if (!mounted || chosen == null) return;
-    final anchor = _topicKeys[chosen]?.currentContext;
-    if (anchor != null && anchor.mounted)
-      await Scrollable.ensureVisible(
-        anchor,
-        alignment: .04,
-        duration: const Duration(milliseconds: 250),
-      );
   }
 
   Future<void> _editNote() => perform(context, () async {
@@ -1191,43 +1225,32 @@ class _WebRecordingPageState extends _PersonalRecordingPageState {
     );
   }
 
-  Widget _notesView() {
-    final chapters = _chapters(_note);
-    return SingleChildScrollView(
-      key: const ValueKey('web-notes-scroll'),
-      controller: _noteScroll,
-      padding: const EdgeInsets.fromLTRB(21, 22, 21, 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ..._notices(),
-          if (record.isNotEmpty) _header(),
-          if (notes.isNotEmpty) ...[
-            ..._document(_note, anchors: true),
-            if (chapters.isNotEmpty)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.format_list_bulleted, size: 17),
-                title: const UiText('Topics'),
-                trailing: const Icon(Icons.chevron_right, size: 17),
-                onTap: _topics,
-              ),
-          ] else if (!loading)
-            EmptyState(
-              processing['status'] == 'failed'
-                  ? 'Summary unavailable'
-                  : record['status'] == 'transcribed' &&
-                        rows(transcript['segments']).isEmpty
-                  ? 'No speech recognized'
-                  : processing['stage_status'] == 'idle'
-                  ? 'Note generation not started'
-                  : 'Preparing your summary',
-              'Your audio remains available.',
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _notesView() => SingleChildScrollView(
+    key: const ValueKey('web-notes-scroll'),
+    controller: _noteScroll,
+    padding: const EdgeInsets.fromLTRB(21, 22, 21, 28),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ..._notices(),
+        if (record.isNotEmpty) _header(),
+        if (notes.isNotEmpty)
+          ..._document(_note, anchors: true)
+        else if (!loading)
+          EmptyState(
+            processing['status'] == 'failed'
+                ? 'Summary unavailable'
+                : record['status'] == 'transcribed' &&
+                      rows(transcript['segments']).isEmpty
+                ? 'No speech recognized'
+                : processing['stage_status'] == 'idle'
+                ? 'Note generation not started'
+                : 'Preparing your summary',
+            'Your audio remains available.',
+          ),
+      ],
+    ),
+  );
 
   List<Widget> _notices() => [
     if (loading) const LinearProgressIndicator(minHeight: 2),
@@ -1594,87 +1617,130 @@ class _WebRecordingPageState extends _PersonalRecordingPageState {
   );
 
   @override
-  Widget build(BuildContext context) => Theme(
-    data: _theme,
-    child: DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: BoxDecoration(color: _noteMenuOpen ? Colors.black26 : null),
-      child: Scaffold(
-        backgroundColor: _paper,
-        appBar: AppBar(
+  Widget build(BuildContext context) {
+    final viewport = MediaQuery.of(context);
+    final width = viewport.size.width - viewport.padding.horizontal;
+    final chapters = audio ? const <Json>[] : _chapters(_note);
+    final showSidebar = chapters.isNotEmpty && width >= 880;
+    final showTopicButton = chapters.isNotEmpty && !showSidebar;
+    const sidebarWidth = 248.0;
+
+    return Theme(
+      data: _theme,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(color: _noteMenuOpen ? Colors.black26 : null),
+        child: Scaffold(
           backgroundColor: _paper,
-          foregroundColor: _ink,
-          surfaceTintColor: Colors.transparent,
-          toolbarHeight: MediaQuery.textScalerOf(context).scale(1) > 1.2
-              ? 72
-              : 60,
-          leadingWidth: 48,
-          titleSpacing: 0,
-          leading: IconButton(
-            tooltip: ui(context, 'Back to library'),
-            icon: const Icon(Icons.chevron_left, size: 25),
-            onPressed: () => Navigator.maybePop(context),
-          ),
-          title: SizedBox(width: 280, child: _tabs()),
-          centerTitle: true,
-          actions: [
-            IconButton(
-              tooltip: ui(context, 'Share recording'),
-              icon: const Icon(Icons.ios_share_outlined, size: 21),
-              onPressed: loading ? null : _share,
+          endDrawer: showTopicButton ? _topicDrawer(chapters) : null,
+          endDrawerEnableOpenDragGesture: false,
+          appBar: AppBar(
+            backgroundColor: _paper,
+            foregroundColor: _ink,
+            surfaceTintColor: Colors.transparent,
+            toolbarHeight: MediaQuery.textScalerOf(context).scale(1) > 1.2
+                ? 72
+                : 60,
+            leadingWidth: 48,
+            titleSpacing: 0,
+            leading: IconButton(
+              tooltip: ui(context, 'Back to library'),
+              icon: const Icon(Icons.chevron_left, size: 25),
+              onPressed: () => Navigator.maybePop(context),
             ),
-            PopupMenuButton<String>(
-              tooltip: ui(context, 'Recording options'),
-              icon: const Icon(Icons.more_horiz, size: 23),
-              onSelected: menu,
-              itemBuilder: (_) => [
-                for (final item in [
-                  ('rename', 'Rename'),
-                  ('move', 'Move to folder'),
-                  ('generate', 'New note'),
-                  if (notes.isNotEmpty) ...[
-                    ('versions', 'Version history'),
-                    ('edit-note', 'Edit note'),
-                  ],
-                  ('speakers', 'Name speakers'),
-                  ('transcribe', 'Transcribe again'),
-                  ('replace', 'Find & replace'),
-                  ('trim', 'Trim audio'),
-                  if (audio)
-                    (
-                      'follow',
-                      follow ? 'Stop following audio' : 'Follow audio',
-                    ),
-                  ('copy', 'Copy to clipboard'),
-                  ('export', 'Export as'),
-                  ('trash', 'Move to trash'),
-                ])
-                  PopupMenuItem(value: item.$1, child: UiText(item.$2)),
-              ],
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width >= 1100 ? 980 : 760,
+            title: SizedBox(width: 280, child: _tabs()),
+            centerTitle: true,
+            actions: [
+              if (showTopicButton)
+                Builder(
+                  builder: (context) => IconButton(
+                    tooltip: ui(context, 'Topics'),
+                    icon: const Icon(Icons.format_list_bulleted, size: 21),
+                    onPressed: Scaffold.of(context).openEndDrawer,
+                  ),
+                ),
+              IconButton(
+                tooltip: ui(context, 'Share recording'),
+                icon: const Icon(Icons.ios_share_outlined, size: 21),
+                onPressed: loading ? null : _share,
               ),
-              child: Column(
-                children: [
-                  Expanded(child: audio ? _transcriptView() : _notesView()),
-                  if (audio) _dock() else _noteQuestion(),
+              PopupMenuButton<String>(
+                tooltip: ui(context, 'Recording options'),
+                icon: const Icon(Icons.more_horiz, size: 23),
+                onSelected: menu,
+                itemBuilder: (_) => [
+                  for (final item in [
+                    ('rename', 'Rename'),
+                    ('move', 'Move to folder'),
+                    ('generate', 'New note'),
+                    if (notes.isNotEmpty) ...[
+                      ('versions', 'Version history'),
+                      ('edit-note', 'Edit note'),
+                    ],
+                    ('speakers', 'Name speakers'),
+                    ('transcribe', 'Transcribe again'),
+                    ('replace', 'Find & replace'),
+                    ('trim', 'Trim audio'),
+                    if (audio)
+                      (
+                        'follow',
+                        follow ? 'Stop following audio' : 'Follow audio',
+                      ),
+                    ('copy', 'Copy to clipboard'),
+                    ('export', 'Export as'),
+                    ('trash', 'Move to trash'),
+                  ])
+                    PopupMenuItem(value: item.$1, child: UiText(item.$2)),
                 ],
+              ),
+              const SizedBox(width: 8),
+            ],
+          ),
+          body: SafeArea(
+            top: false,
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth:
+                      (width >= 1100 ? 980 : 760) +
+                      (showSidebar ? sidebarWidth : 0),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: audio ? _transcriptView() : _notesView(),
+                          ),
+                          if (audio) _dock() else _noteQuestion(),
+                        ],
+                      ),
+                    ),
+                    if (showSidebar)
+                      SizedBox(
+                        width: sidebarWidth,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border(left: BorderSide(color: _line)),
+                          ),
+                          child: _topicDirectory(
+                            chapters,
+                            onSelected: _jumpToTopic,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   void dispose() {

@@ -20,7 +20,14 @@ class _NoteTabsHost extends CoreHost {
       'revision': 1,
       'template_id': 'teno:brief',
       'is_primary': true,
-      'data': {'summary': '团队决定先完成样机，再根据首轮试用反馈调整价格。'},
+      'data': {
+        'schema_version': 'personal-notes-v2',
+        'summary': '团队决定先完成样机，再根据首轮试用反馈调整价格。',
+        'chapters': [
+          {'title': '首轮试用', 'body': '先邀请已有用户试用样机，核对配对和录音同步。'},
+          {'title': '反馈与定价', 'body': '汇总问题与建议，在首轮试用结束后讨论价格。'},
+        ],
+      },
     },
     {
       'id': 'note-2',
@@ -182,6 +189,10 @@ void main() {
       expect(find.text('上传时间'), findsNothing);
       expect(find.byTooltip('Play recording'), findsNothing);
       await snap('note-tabs');
+      await tap(find.byTooltip('主题目录'));
+      expect(find.widgetWithText(ListTile, '反馈与定价'), findsOneWidget);
+      await snap('topics-right');
+      await tap(find.byTooltip('关闭'));
       final current = find.byKey(const ValueKey('note-tab-note-2'));
       await tap(current);
       expect(find.text('录音卡试用与产品定价讨论'), findsOneWidget);
