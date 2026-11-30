@@ -3633,4 +3633,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get labelf55902b27a26 => 'Ask about this note';
+
+  @override
+  String get addRecorder => 'Add recorder';
+
+  @override
+  String get recorderWake => 'Wake your recorder';
+
+  @override
+  String get recorderPairingHint =>
+      'Turn on your JWD recorder and keep it close to this phone.';
+
+  @override
+  String get recorderSerialNumber => 'Serial number';
+
+  @override
+  String get recorderFirmwareUpdate => 'Firmware update';
+
+  @override
+  String get recorderFirmwareCurrent => 'Current firmware';
+
+  @override
+  String get recorderFirmwareUnavailable =>
+      'No firmware package is available in Teno.';
+
+  @override
+  String get recorderFirmwareRead => 'Read firmware version';
+
+  @override
+  String get recorderUnpair => 'Unpair recorder';
+
+  @override
+  String get recorderUnpairQuestion => 'Unpair recorder?';
+
+  @override
+  String get recorderUnpairHint =>
+      'The recorder will be removed from this phone. Recordings on the card and in Teno are kept.';
+
+  @override
+  String get recorderRemoved => 'Recorder removed';
+
+  @override
+  String get recorderVerifying => 'Verifying complete recording';
+
+  @override
+  String get recorderTransferInterrupted => 'Recorder sync interrupted';
+
+  @override
+  String get recorderRemoveBusy =>
+      'Finish recording and syncing before removing this recorder.';
+
+  @override
+  String get recorderRemoveError => 'Could not remove the recorder. Try again.';
 }

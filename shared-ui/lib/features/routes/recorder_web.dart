@@ -10,3 +10,7 @@ Widget DevicePage(
 }) => const SizedBox.shrink();
 Future<void> showRecorder(BuildContext context, TenoModel model) async =>
     throw UnsupportedError('Recording requires the native app.');
+Future<void> requestRecording(BuildContext context, TenoModel model) =>
+    showRecorder(context, model);
+Widget RecorderTransferStatus(TenoModel model) => const SizedBox.shrink();
+void showRecorderHome(BuildContext context, TenoModel model) {}

@@ -149,6 +149,10 @@ def ci_envelope(platform, status, outbox):
             files.append({'path': str(path), 'sha256': sha(path), 'kind': kind, 'label': label})
         if states.get('workspace-notes') == 'success':
             report['changes'].extend([
+                words('已配对的录音卡在 App 打开或回到前台时尝试回连。首次添加时提供连接引导。',
+                      'A paired recorder reconnects when the app opens or resumes. A guided flow helps add the first recorder.'),
+                words('首页显示录音卡传输、校验和待上传状态。设备页提供固件版本、传输入口、断开和本机解绑。',
+                      'Home shows recorder transfer, verification and upload status. Recorder details include firmware version, transfer, disconnect and local unpair.'),
                 words('在首页新建或切换个人工作空间。录音与导入使用发起时的目标空间。',
                       'Create or switch personal workspaces on Home. Recordings and imports keep their starting workspace.'),
                 words('首篇直达模板选择。其他笔记可换模板或删除后撤销，笔记显示时间和可编辑地点。',
@@ -177,6 +181,13 @@ def ci_envelope(platform, status, outbox):
                 ('import-zh-android.png', words('导入面板', 'Import panel')),
             ]:
                 path = ROOT / 'ios/build/screenshots/language' / name
+                files.append({'path': str(path), 'sha256': sha(path), 'kind': 'screenshot', 'label': label})
+            for name, label in [
+                ('90-jwd-matches.png', words('添加录音卡', 'Add a recorder')),
+                ('101-jwd-current-recorder.png', words('录音卡设备页', 'Recorder details')),
+                ('102-jwd-home-sync.png', words('首页录音卡同步', 'Recorder sync on Home')),
+            ]:
+                path = ROOT / 'ios/build/screenshots/recorder/dark' / name
                 files.append({'path': str(path), 'sha256': sha(path), 'kind': 'screenshot', 'label': label})
     # The server checks the IPA marketing version against its three-component
     # report version. Keep incompatible unsigned IPAs in the workflow artifact.

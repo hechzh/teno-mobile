@@ -158,6 +158,11 @@ final class KeyVault {
     var selectedRecorder: String { preferences.string(forKey:"recorder.selected." + scope) ?? "" }
     func selectRecorder(_ hardware: String) { preferences.set(hardware,forKey:"recorder.selected." + scope); preferences.set("",forKey:"recorder.id." + scope) }
     func rememberRecorder(_ id: String, _ name: String) { preferences.set(id,forKey:"recorder.id." + scope); preferences.set(name,forKey:"recorder.name." + scope) }
+    func removeLocalRecorder() {
+        preferences.set("",forKey:"recorder.id." + scope)
+        preferences.removeObject(forKey:"recorder.name." + scope)
+        preferences.removeObject(forKey:"recorder.selected." + scope)
+    }
     func recorderIdentity(_ id: String) -> JSONObject { preferences.data(forKey:"recorder.identity." + scope + "." + id).flatMap { try? jsonObject($0) } ?? [:] }
     func recorderIdentity(_ id: String, _ value: JSONObject) throws { preferences.set(try jsonData(value),forKey:"recorder.identity." + scope + "." + id) }
     func forgetRecorder(_ id: String) throws {

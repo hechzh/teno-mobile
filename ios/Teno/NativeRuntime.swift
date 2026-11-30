@@ -39,7 +39,7 @@ import UIKit
     }
     private func state() -> RuntimeState {
         sequence += 1
-        let useDevice = recorder.active || source == "device" && !phone.active
+        let useDevice = !phone.active && (recorder.active || source == "device")
         let candidate = useDevice ? recorder.localId : phone.id
         let id = candidate.hasPrefix("jwd:") || (try? store.draft(candidate)) != nil ? candidate : ""
         var notes = ""
@@ -94,6 +94,7 @@ import UIKit
         }
     }
     func controlDevice(action: DeviceAction,identifier: String,name: String) async throws {
+        if action == .reconnectRemembered && (phone.active || switching) { return }
         if action != .disconnect && action != .stop && action != .cancelTransfer { try signedIn() }
         if action == .start {
             try signedIn()

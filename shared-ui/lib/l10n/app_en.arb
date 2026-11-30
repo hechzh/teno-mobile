@@ -1250,5 +1250,21 @@
   "labelc243c93b3462": "Meeting location",
   "label39914936b18f": "Recording time",
   "labelbf2d27f6f568": "Upload time",
-  "labelf55902b27a26": "Ask about this note"
+  "labelf55902b27a26": "Ask about this note",
+  "addRecorder": "Add recorder",
+  "recorderWake": "Wake your recorder",
+  "recorderPairingHint": "Turn on your JWD recorder and keep it close to this phone.",
+  "recorderSerialNumber": "Serial number",
+  "recorderFirmwareUpdate": "Firmware update",
+  "recorderFirmwareCurrent": "Current firmware",
+  "recorderFirmwareUnavailable": "No firmware package is available in Teno.",
+  "recorderFirmwareRead": "Read firmware version",
+  "recorderUnpair": "Unpair recorder",
+  "recorderUnpairQuestion": "Unpair recorder?",
+  "recorderUnpairHint": "The recorder will be removed from this phone. Recordings on the card and in Teno are kept.",
+  "recorderRemoved": "Recorder removed",
+  "recorderVerifying": "Verifying complete recording",
+  "recorderTransferInterrupted": "Recorder sync interrupted",
+  "recorderRemoveBusy": "Finish recording and syncing before removing this recorder.",
+  "recorderRemoveError": "Could not remove the recorder. Try again."
 }

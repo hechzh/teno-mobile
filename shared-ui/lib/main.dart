@@ -27,11 +27,19 @@ class TenoApp extends StatefulWidget {
   State<TenoApp> createState() => _TenoAppState();
 }
 
-class _TenoAppState extends State<TenoApp> {
+class _TenoAppState extends State<TenoApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.initialize) unawaited(widget.model.initialize());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.model.reconnectRememberedRecorder());
+    }
   }
 
   @override
@@ -87,6 +95,7 @@ class _TenoAppState extends State<TenoApp> {
   );
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.model.dispose();
     super.dispose();
   }

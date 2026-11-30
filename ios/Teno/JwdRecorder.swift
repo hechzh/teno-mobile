@@ -27,6 +27,7 @@ import JwdVtrSDK
     private var disconnectReason = ""
     private var scanTimer: Task<Void,Never>?
     private var requestGeneration = 0
+    private var autoReconnectPaused = false
     private var identityRead: Task<Void,Never>?
     private var deadline: Task<Void,Never>?
     private var commands: [() -> Void] = []
@@ -39,6 +40,7 @@ import JwdVtrSDK
     private var listingDirectory = ""
     private(set) var authorized = false, busy = false, receiving = false
     private(set) var identifier = "", name = "", battery = "Not received"
+    private var firmwareVersion = ""
     private(set) var status = "Connect your recorder to get started.", phase = "idle", recordName = "", lastDraft = ""
     private var recordStarted: TimeInterval?, accumulated: Int64 = 0
     private var startFolder = "", syncFolder = ""
@@ -48,6 +50,8 @@ import JwdVtrSDK
     private var transfer: JSONObject?, transferFile: URL?, transferHandle: FileHandle?
     private var transferOwner = ""
     private var transferGeneration = 0
+    private var verifyingTransfer = false
+    private var syncFailed = false
     private var expected: Int64 = 0, received: Int64 = 0
     private var transferCRC: UInt32 = 0
     private var transferHash = SHA256()
@@ -79,7 +83,7 @@ import JwdVtrSDK
             waiting = ""; busy = false; status = message
             if disconnect { disconnectReason = message }
             if phase == "starting" || phase == "stopping" { phase = "interrupted" }
-            if receiving || phase == "saving" { discardTransfer(); phase = "idle" }
+            if receiving || phase == "saving" { syncFailed = true; discardTransfer(); phase = "idle" }
             if disconnect, let peripheral { central.cancelPeripheralConnection(peripheral) }
         }
     }
@@ -95,11 +99,24 @@ import JwdVtrSDK
             }
         }
     }
-    func command(_ action: DeviceAction, id: String, name: String) async throws {
+    func command(_ requestedAction: DeviceAction, id: String, name: String) async throws {
+        let reconnectRemembered = requestedAction == .reconnectRemembered
+        let action: DeviceAction = reconnectRemembered ? .connect : requestedAction
+        let remembered = store.recorderId
+        if reconnectRemembered {
+            guard CBManager.authorization == .allowedAlways, UUID(uuidString: remembered) != nil,
+                  !autoReconnectPaused, peripheral == nil, !busy,
+                  central?.isScanning != true, !ownership.running else { return }
+        }
         if action != .disconnect && action != .stop && action != .cancelTransfer {
             guard store.state().signedIn else { throw RuntimeFailure("SIGN_IN", "Sign in to connect your recorder.") }
         }
-        if action == .disconnect {
+        if action == .disconnect || action == .unpair {
+            let unpair = action == .unpair
+            if unpair && (busy || active && phase != "interrupted" || ownership.running) {
+                throw RuntimeFailure("DEVICE_BUSY", "Finish recording and syncing before removing this recorder.")
+            }
+            autoReconnectPaused = true
             restoreCode = nil; ownership.cancel(); ownershipReconnectPending = false; ownershipSeeking = false
             requestGeneration += 1; cancelAutomatic(); central?.stopScan()
             if let device = peripheral {
@@ -107,7 +124,13 @@ import JwdVtrSDK
             } else {
                 deadline?.cancel(); commands.removeAll(); connectionGeneration += 1; commandTask?.cancel(); commandTask = nil; busy = false; authorized = false
             }
-            if !active { status = "Disconnected" }; return
+            battery = "Not received"; firmwareVersion = ""; syncFailed = false
+            if unpair {
+                store.removeLocalRecorder()
+                identifier = ""; self.name = ""; phase = "idle"; status = "Recorder removed"
+                candidates.removeAll(); discovered.removeAll(); files.removeAll()
+            } else if !active { status = "Disconnected" }
+            return
         }
         let generation = requestGeneration
         initializeBluetooth()
@@ -118,9 +141,14 @@ import JwdVtrSDK
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         guard generation == requestGeneration, store.state().signedIn else { return }
+        if reconnectRemembered {
+            guard central.state == .poweredOn, peripheral == nil, !busy, !central.isScanning,
+                  !autoReconnectPaused, store.recorderId == remembered, !ownership.running else { return }
+        }
         if action == .scan || action == .compatibilityScan {
             guard central.state == .poweredOn else { throw RuntimeFailure("BLUETOOTH", "Turn on Bluetooth and allow Teno access in iOS Settings.") }
             guard !connected && !busy else { throw RuntimeFailure("DEVICE_BUSY", "Finish the current device operation first.") }
+            autoReconnectPaused = false
             cancelAutomatic(); automatic = true; candidates.removeAll(); discovered.removeAll(); autoTried.removeAll()
             restoreCode = nil; disconnectReason = ""
             preferred = store.recorderId
@@ -130,26 +158,38 @@ import JwdVtrSDK
             return
         }
         if action == .probe || action == .connect {
+            guard central.state == .poweredOn else { throw RuntimeFailure("BLUETOOTH", "Turn on Bluetooth and allow Teno access in iOS Settings.") }
             cancelAutomatic()
             guard !connected && !busy else { throw RuntimeFailure("DEVICE_BUSY", "Disconnect the current recorder first.") }
-            let selected = id.isEmpty ? identifier : id
+            let selected = reconnectRemembered || id.isEmpty ? remembered : id
             var found = discovered[selected]
             if found == nil, let uuid = UUID(uuidString: selected) { found = central.retrievePeripherals(withIdentifiers: [uuid]).first }
+            if reconnectRemembered && found == nil { return }
             guard let device = found else { throw RuntimeFailure("DEVICE_NOT_FOUND", "Scan for your recorder again.") }
+            if !reconnectRemembered { autoReconnectPaused = false }
             if action == .connect, !id.isEmpty, candidates[id]?["gatt_status"] as? String == "verified", !ownership.running,
                !store.selectedRecorder.isEmpty && explicitlySelectedHardware.isEmpty { store.selectRecorder("") }
             disconnectReason = ""
-            ownership.connectionAttempt(); central.stopScan(); peripheral = device; identifier = selected; self.name = name.isEmpty ? device.name ?? "Recorder" : name
+            ownership.connectionAttempt(); central.stopScan(); peripheral = device; identifier = selected
+            self.name = reconnectRemembered ? store.recorderName : name.isEmpty ? device.name ?? "Recorder" : name
+            battery = "Not received"; firmwareVersion = ""; syncFailed = false
             probeOnly = action == .probe; busy = true; authorized = false; status = "Checking recorder service"
             central.connect(device); timeout("Connection timed out. Check your recorder and try again.", disconnect: true); return
         }
         guard authorized, !ownership.blocked else { throw RuntimeFailure("DEVICE_DISCONNECTED", "Connect your recorder first.") }
-        if action == .cancelTransfer { sdk.cancelImport(); discardTransfer(); phase = "idle"; busy = false; status = "Transfer paused. The original stays on your recorder."; return }
+        if action == .cancelTransfer {
+            guard receiving, !verifyingTransfer else { return }
+            autoReconnectPaused = true
+            discardTransfer(); transferQueue.removeAll(); phase = "idle"; busy = false
+            sdk.cancelImport()
+            status = "Transfer paused. The original stays on your recorder."; return
+        }
         guard !busy else { throw RuntimeFailure("DEVICE_BUSY", "Wait for the recorder to respond.") }
         switch action {
         case .refresh:
             send { self.sdk.getBattery() }
             if phase != "paused" { send { self.sdk.getRecordStatus() } }
+            send { self.sdk.getFwVersion() }
         case .start:
             guard recordStateKnown else { throw RuntimeFailure("DEVICE_STATE", "Reconnect and wait for the recorder status before starting.") }
             guard !active else { throw RuntimeFailure("RECORDING_ACTIVE", "Check the existing recording before starting another.") }
@@ -169,6 +209,7 @@ import JwdVtrSDK
             send { self.sdk.stopRecord() }; timeout("Stop was not confirmed. The recorder may still be recording.")
         case .sync:
             guard recordStateKnown, !active else { throw RuntimeFailure("SYNC", "Wait for the recorder to stop before syncing.") }
+            autoReconnectPaused = false
             beginSync(folder:store.workspaceFolder)
         default: break
         }
@@ -184,6 +225,7 @@ import JwdVtrSDK
         commands.removeAll(); commandTask?.cancel(); commandTask = nil
         if let device = peripheral { central?.cancelPeripheralConnection(device) }
         peripheral = nil; authorized = false; busy = false; waiting = ""
+        autoReconnectPaused = false; battery = "Not received"; firmwareVersion = ""; syncFailed = false
         discovered.removeAll(); candidates.removeAll(); disconnectReason = ""; explicitlySelectedHardware = ""; restoreCode = nil
         status = "Sign in to connect your recorder."
     }
@@ -255,12 +297,17 @@ import JwdVtrSDK
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state != .poweredOn {
             cancelAutomatic(); central.stopScan(); authorized = false; busy = false
-            if active { accumulated = elapsed; phase = "interrupted"; recordStarted = nil }
+            if phase == "saving" || receiving {
+                syncFailed = true; discardTransfer(); phase = "idle"
+            } else if active { accumulated = elapsed; phase = "interrupted"; recordStarted = nil }
             status = central.state == .unauthorized ? "Allow Bluetooth access in iOS Settings." : "Turn on Bluetooth to connect your recorder."
         }
     }
     func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
         guard let restored = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first else { return }
+        guard store.state().signedIn, restored.identifier.uuidString == store.recorderId, !autoReconnectPaused else {
+            central.cancelPeripheralConnection(restored); return
+        }
         discovered[restored.identifier.uuidString] = restored; peripheral = restored
         identifier = restored.identifier.uuidString; name = restored.name ?? "Recorder"; probeOnly = false
         if restored.state == .connected { verify(restored) }
@@ -353,7 +400,10 @@ import JwdVtrSDK
         device.delegate = nil
         sdk.onPeripheralDisconnected(device,error:error); connectionGeneration += 1; commands.removeAll(); commandTask?.cancel(); commandTask = nil
         deadline?.cancel(); authorized = false; busy = false; recordStateKnown = false; peripheral = nil
-        if active { accumulated = elapsed; recordStarted = nil; phase = "interrupted"; status = "Connection interrupted. The recorder may still be recording." }
+        battery = "Not received"; firmwareVersion = ""
+        if phase == "saving" {
+            syncFailed = true; recordStarted = nil; phase = "idle"; status = "Recorder sync interrupted"
+        } else if active { accumulated = elapsed; recordStarted = nil; phase = "interrupted"; status = "Connection interrupted. The recorder may still be recording." }
         else if !disconnectReason.isEmpty { status = disconnectReason }
         else if !probeOnly { status = "Recorder disconnected" }
         discardTransfer()
@@ -470,7 +520,7 @@ import JwdVtrSDK
         explicitlySelectedHardware = ""
         candidates[identifier]?["key_rejected"] = false
         store.rememberRecorder(identifier,name)
-        send { self.sdk.getRecordStatus() }; send { self.sdk.getBattery() }; send { self.sdk.syncTime() }
+        send { self.sdk.getRecordStatus() }; send { self.sdk.getBattery() }; send { self.sdk.syncTime() }; send { self.sdk.getFwVersion() }
         timeout("Recorder status did not arrive. Wake the recorder and reconnect.",disconnect:true)
     }
     func onAuthFailed() {
@@ -537,6 +587,9 @@ import JwdVtrSDK
     }
     private func startOwnershipListing() { waiting = ""; phase = "idle"; recordStateKnown = true; send { self.sdk.getFileDirs() }; timeout("The recorder file list did not arrive.") }
     func onBatteryLevel(_ level: Int32) { battery = level >= 0 && level <= 100 ? "\(level)%" : "Not received" }
+    func onDeviceFirmwareVersion(_ version: String) {
+        if authorized && connected { firmwareVersion = version }
+    }
     static func isStoppedReply(_ raw: Int, fileName: String?, seconds: Int) -> Bool {
         raw == 0 || (raw == 3 || raw == 4) && fileName == "0" && seconds == 0
     }
@@ -596,6 +649,7 @@ import JwdVtrSDK
     }
     private func scheduleSync() {
         guard !ownership.blocked else { return }
+        syncFailed = false
         phase = "saving"; busy = true; status = "Preparing to sync recording"
         let generation = connectionGeneration, owner = store.scope
         Task {
@@ -608,12 +662,14 @@ import JwdVtrSDK
     }
     private func beginSync(folder: String = "") {
         guard !ownership.blocked else { return }
+        syncFailed = false
         syncFolder = folder
         phase = "saving"; busy = true; directories = []; files = []; transferQueue = []
         status = "Reading recorder files"; send { self.sdk.getFileDirs() }; timeout("The recorder file list did not arrive.")
     }
     func onFileDirs(_ dirs: [String], total: Int32) {
-        guard authorized, (ownershipListing || phase == "saving"), dirs.count == Int(total), Set(dirs).count == dirs.count, dirs.allSatisfy({safeName($0)}) else { transferError("Folder list is incomplete. Refresh it."); return }
+        guard authorized, ownershipListing || phase == "saving" else { return }
+        guard dirs.count == Int(total), Set(dirs).count == dirs.count, dirs.allSatisfy({safeName($0)}) else { transferError("Folder list is incomplete. Refresh it."); return }
         directories = dirs; deadline?.cancel(); listNext()
     }
     private func safeName(_ value: String) -> Bool { !value.isEmpty && value.count < 240 && !value.contains("&") && !value.contains("..") && !value.contains("/") && !value.contains("\\") }
@@ -624,7 +680,8 @@ import JwdVtrSDK
         nextTransfer()
     }
     func onDirFiles(_ list: [JWDFileInfo], dir: String, total: Int32) {
-        guard authorized, dir == listingDirectory, list.count == Int(total), Set(list.map{$0.fileName}).count == list.count, list.allSatisfy({safeName($0.fileName)}) else { transferError("File list is incomplete. Load it again."); return }
+        guard authorized, ownershipListing || phase == "saving" else { return }
+        guard dir == listingDirectory, list.count == Int(total), Set(list.map{$0.fileName}).count == list.count, list.allSatisfy({safeName($0.fileName)}) else { transferError("File list is incomplete. Load it again."); return }
         deadline?.cancel()
         files.append(contentsOf:list.filter { safeName($0.fileName) }.map { ["dir":dir,"name":$0.fileName,"duration":$0.duration] })
         listNext()
@@ -642,7 +699,8 @@ import JwdVtrSDK
         timeout("The transfer did not start. The original stays on your recorder.", seconds:30)
     }
     func onTransStart(_ fileName: String, fileLen: Int) {
-        guard receiving, fileName == string(transfer?["name"]), fileLen > 0 else { transferError("Invalid recorder file length."); return }
+        guard receiving, !verifyingTransfer else { return }
+        guard fileName == string(transfer?["name"]), fileLen > 0 else { transferError("Invalid recorder file length."); return }
         do {
             expected = Int64(fileLen); received = 0
             transferCRC = 0
@@ -654,7 +712,8 @@ import JwdVtrSDK
         } catch { transferError(error.localizedDescription) }
     }
     func onFileData(_ data: Data, fileName: String) {
-        guard receiving, expected > 0, fileName == string(transfer?["name"]),
+        guard receiving, !verifyingTransfer else { return }
+        guard expected > 0, fileName == string(transfer?["name"]),
               let handle = transferHandle, Int64(data.count) <= expected - received else {
             transferError("Unexpected or excess recorder audio. No upload was queued."); return
         }
@@ -668,7 +727,7 @@ import JwdVtrSDK
         catch { transferError(error.localizedDescription) }
     }
     func onTransEvent(_ event: Int32, crc32: String?) {
-        guard receiving else { return }
+        guard receiving, !verifyingTransfer else { return }
         guard event == 1, received == expected, expected > 0, let input = transferFile,
               let entry = transfer, let handle = transferHandle else {
             transferError("Recorder transfer was incomplete. No upload was queued."); return
@@ -690,6 +749,7 @@ import JwdVtrSDK
         let owner = transferOwner, deviceId = identifier, note = store.notes("jwd:" + identifier + "|" + string(entry["name"]))
         let destination = syncFolder
         let generation = transferGeneration
+        verifyingTransfer = true
         status = "Verifying complete recording"
         Task {
             do {
@@ -713,6 +773,7 @@ import JwdVtrSDK
                     else { try await Task.detached(priority:.userInitiated) { try StrictAudio.decodeOpus(input,output:output) }.value }
                     guard generation == transferGeneration, owner == store.scope else { try? FileManager.default.removeItem(at:output); return }
                     let duration = try await AVURLAsset(url:output).load(.duration).seconds
+                    guard generation == transferGeneration, owner == store.scope else { try? FileManager.default.removeItem(at:output); return }
                     guard duration.isFinite, duration > 0 else {
                         try? FileManager.default.removeItem(at:output); throw RuntimeFailure("INVALID_AUDIO","Invalid recorder audio duration.")
                     }
@@ -733,18 +794,22 @@ import JwdVtrSDK
         }
     }
     private func transferError(_ message: String) {
-        sdk.cancelImport(); discardTransfer(); transferQueue.removeAll(); busy = false; phase = "idle"; status = message
+        if !ownership.running && (phase == "saving" || receiving) { syncFailed = true }
+        discardTransfer(); transferQueue.removeAll(); busy = false; phase = "idle"; status = message
+        sdk.cancelImport()
         if ownership.running { ownershipListing = false; ownershipReading = false; ownership.fail(message) }
     }
     private func discardTransfer() {
         transferGeneration += 1
         deadline?.cancel(); try? transferHandle?.close(); transferHandle = nil
         if let transferFile { try? FileManager.default.removeItem(at:transferFile) }
-        transferFile = nil; receiving = false; transfer = nil
+        transferFile = nil; receiving = false; transfer = nil; verifyingTransfer = false
     }
     func state() -> DeviceState {
         DeviceState(connected:connected,authorized:authorized,scanning:central?.isScanning ?? false,busy:busy,receiving:receiving,
             receivedBytes:received,expectedBytes:expected,identifier:identifier,name:name,battery:battery,status:status,
-            candidatesJson:jsonString(Array(candidates.values).sorted { ($0["rssi"] as? Int ?? -200) > ($1["rssi"] as? Int ?? -200) }),filesJson:jsonString(files))
+            candidatesJson:jsonString(Array(candidates.values).sorted { ($0["rssi"] as? Int ?? -200) > ($1["rssi"] as? Int ?? -200) }),filesJson:jsonString(files),
+            rememberedIdentifier:store.recorderId,rememberedName:store.recorderName,firmwareVersion:authorized ? firmwareVersion : "",
+            syncStage:verifyingTransfer ? "verifying" : receiving ? "receiving" : phase == "saving" ? "preparing" : syncFailed ? "failed" : "")
     }
 }

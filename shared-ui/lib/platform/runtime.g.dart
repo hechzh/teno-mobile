@@ -126,6 +126,8 @@ enum DeviceAction {
   stop,
   sync,
   cancelTransfer,
+  reconnectRemembered,
+  unpair,
 }
 
 enum PlaybackAction { play, pause, seek, speed, stop }
@@ -321,6 +323,10 @@ class DeviceState {
     required this.status,
     required this.candidatesJson,
     required this.filesJson,
+    this.rememberedIdentifier,
+    this.rememberedName,
+    this.firmwareVersion,
+    this.syncStage,
   });
 
   bool connected;
@@ -349,6 +355,14 @@ class DeviceState {
 
   String filesJson;
 
+  String? rememberedIdentifier;
+
+  String? rememberedName;
+
+  String? firmwareVersion;
+
+  String? syncStage;
+
   List<Object?> _toList() {
     return <Object?>[
       connected,
@@ -364,6 +378,10 @@ class DeviceState {
       status,
       candidatesJson,
       filesJson,
+      rememberedIdentifier,
+      rememberedName,
+      firmwareVersion,
+      syncStage,
     ];
   }
 
@@ -387,6 +405,10 @@ class DeviceState {
       status: result[10]! as String,
       candidatesJson: result[11]! as String,
       filesJson: result[12]! as String,
+      rememberedIdentifier: result[13] as String?,
+      rememberedName: result[14] as String?,
+      firmwareVersion: result[15] as String?,
+      syncStage: result[16] as String?,
     );
   }
 
@@ -411,7 +433,11 @@ class DeviceState {
         _deepEquals(battery, other.battery) &&
         _deepEquals(status, other.status) &&
         _deepEquals(candidatesJson, other.candidatesJson) &&
-        _deepEquals(filesJson, other.filesJson);
+        _deepEquals(filesJson, other.filesJson) &&
+        _deepEquals(rememberedIdentifier, other.rememberedIdentifier) &&
+        _deepEquals(rememberedName, other.rememberedName) &&
+        _deepEquals(firmwareVersion, other.firmwareVersion) &&
+        _deepEquals(syncStage, other.syncStage);
   }
 
   @override
@@ -420,7 +446,7 @@ class DeviceState {
 
   @override
   String toString() {
-    return 'DeviceState(connected: $connected, authorized: $authorized, scanning: $scanning, busy: $busy, receiving: $receiving, receivedBytes: $receivedBytes, expectedBytes: $expectedBytes, identifier: $identifier, name: $name, battery: $battery, status: $status, candidatesJson: $candidatesJson, filesJson: $filesJson)';
+    return 'DeviceState(connected: $connected, authorized: $authorized, scanning: $scanning, busy: $busy, receiving: $receiving, receivedBytes: $receivedBytes, expectedBytes: $expectedBytes, identifier: $identifier, name: $name, battery: $battery, status: $status, candidatesJson: $candidatesJson, filesJson: $filesJson, rememberedIdentifier: $rememberedIdentifier, rememberedName: $rememberedName, firmwareVersion: $firmwareVersion, syncStage: $syncStage)';
   }
 }
 

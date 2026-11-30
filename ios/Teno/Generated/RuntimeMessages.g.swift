@@ -208,6 +208,8 @@ enum DeviceAction: Int, CaseIterable {
   case stop = 9
   case sync = 10
   case cancelTransfer = 11
+  case reconnectRemembered = 12
+  case unpair = 13
 }
 
 enum PlaybackAction: Int, CaseIterable {
@@ -373,6 +375,10 @@ struct DeviceState: Hashable, CustomStringConvertible {
   var status: String
   var candidatesJson: String
   var filesJson: String
+  var rememberedIdentifier: String? = nil
+  var rememberedName: String? = nil
+  var firmwareVersion: String? = nil
+  var syncStage: String? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -390,6 +396,10 @@ struct DeviceState: Hashable, CustomStringConvertible {
     let status = pigeonVar_list[10] as! String
     let candidatesJson = pigeonVar_list[11] as! String
     let filesJson = pigeonVar_list[12] as! String
+    let rememberedIdentifier: String? = nilOrValue(pigeonVar_list[13])
+    let rememberedName: String? = nilOrValue(pigeonVar_list[14])
+    let firmwareVersion: String? = nilOrValue(pigeonVar_list[15])
+    let syncStage: String? = nilOrValue(pigeonVar_list[16])
 
     return DeviceState(
       connected: connected,
@@ -404,7 +414,11 @@ struct DeviceState: Hashable, CustomStringConvertible {
       battery: battery,
       status: status,
       candidatesJson: candidatesJson,
-      filesJson: filesJson
+      filesJson: filesJson,
+      rememberedIdentifier: rememberedIdentifier,
+      rememberedName: rememberedName,
+      firmwareVersion: firmwareVersion,
+      syncStage: syncStage
     )
   }
   func toList() -> [Any?] {
@@ -422,13 +436,17 @@ struct DeviceState: Hashable, CustomStringConvertible {
       status,
       candidatesJson,
       filesJson,
+      rememberedIdentifier,
+      rememberedName,
+      firmwareVersion,
+      syncStage,
     ]
   }
   static func == (lhs: DeviceState, rhs: DeviceState) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return RuntimeMessagesPigeonInternal.deepEquals(lhs.connected, rhs.connected) && RuntimeMessagesPigeonInternal.deepEquals(lhs.authorized, rhs.authorized) && RuntimeMessagesPigeonInternal.deepEquals(lhs.scanning, rhs.scanning) && RuntimeMessagesPigeonInternal.deepEquals(lhs.busy, rhs.busy) && RuntimeMessagesPigeonInternal.deepEquals(lhs.receiving, rhs.receiving) && RuntimeMessagesPigeonInternal.deepEquals(lhs.receivedBytes, rhs.receivedBytes) && RuntimeMessagesPigeonInternal.deepEquals(lhs.expectedBytes, rhs.expectedBytes) && RuntimeMessagesPigeonInternal.deepEquals(lhs.identifier, rhs.identifier) && RuntimeMessagesPigeonInternal.deepEquals(lhs.name, rhs.name) && RuntimeMessagesPigeonInternal.deepEquals(lhs.battery, rhs.battery) && RuntimeMessagesPigeonInternal.deepEquals(lhs.status, rhs.status) && RuntimeMessagesPigeonInternal.deepEquals(lhs.candidatesJson, rhs.candidatesJson) && RuntimeMessagesPigeonInternal.deepEquals(lhs.filesJson, rhs.filesJson)
+    return RuntimeMessagesPigeonInternal.deepEquals(lhs.connected, rhs.connected) && RuntimeMessagesPigeonInternal.deepEquals(lhs.authorized, rhs.authorized) && RuntimeMessagesPigeonInternal.deepEquals(lhs.scanning, rhs.scanning) && RuntimeMessagesPigeonInternal.deepEquals(lhs.busy, rhs.busy) && RuntimeMessagesPigeonInternal.deepEquals(lhs.receiving, rhs.receiving) && RuntimeMessagesPigeonInternal.deepEquals(lhs.receivedBytes, rhs.receivedBytes) && RuntimeMessagesPigeonInternal.deepEquals(lhs.expectedBytes, rhs.expectedBytes) && RuntimeMessagesPigeonInternal.deepEquals(lhs.identifier, rhs.identifier) && RuntimeMessagesPigeonInternal.deepEquals(lhs.name, rhs.name) && RuntimeMessagesPigeonInternal.deepEquals(lhs.battery, rhs.battery) && RuntimeMessagesPigeonInternal.deepEquals(lhs.status, rhs.status) && RuntimeMessagesPigeonInternal.deepEquals(lhs.candidatesJson, rhs.candidatesJson) && RuntimeMessagesPigeonInternal.deepEquals(lhs.filesJson, rhs.filesJson) && RuntimeMessagesPigeonInternal.deepEquals(lhs.rememberedIdentifier, rhs.rememberedIdentifier) && RuntimeMessagesPigeonInternal.deepEquals(lhs.rememberedName, rhs.rememberedName) && RuntimeMessagesPigeonInternal.deepEquals(lhs.firmwareVersion, rhs.firmwareVersion) && RuntimeMessagesPigeonInternal.deepEquals(lhs.syncStage, rhs.syncStage)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -446,10 +464,14 @@ struct DeviceState: Hashable, CustomStringConvertible {
     RuntimeMessagesPigeonInternal.deepHash(value: status, hasher: &hasher)
     RuntimeMessagesPigeonInternal.deepHash(value: candidatesJson, hasher: &hasher)
     RuntimeMessagesPigeonInternal.deepHash(value: filesJson, hasher: &hasher)
+    RuntimeMessagesPigeonInternal.deepHash(value: rememberedIdentifier, hasher: &hasher)
+    RuntimeMessagesPigeonInternal.deepHash(value: rememberedName, hasher: &hasher)
+    RuntimeMessagesPigeonInternal.deepHash(value: firmwareVersion, hasher: &hasher)
+    RuntimeMessagesPigeonInternal.deepHash(value: syncStage, hasher: &hasher)
   }
 
   public var description: String {
-    return "DeviceState(connected: \(String(describing: connected)), authorized: \(String(describing: authorized)), scanning: \(String(describing: scanning)), busy: \(String(describing: busy)), receiving: \(String(describing: receiving)), receivedBytes: \(String(describing: receivedBytes)), expectedBytes: \(String(describing: expectedBytes)), identifier: \(String(describing: identifier)), name: \(String(describing: name)), battery: \(String(describing: battery)), status: \(String(describing: status)), candidatesJson: \(String(describing: candidatesJson)), filesJson: \(String(describing: filesJson)))"
+    return "DeviceState(connected: \(String(describing: connected)), authorized: \(String(describing: authorized)), scanning: \(String(describing: scanning)), busy: \(String(describing: busy)), receiving: \(String(describing: receiving)), receivedBytes: \(String(describing: receivedBytes)), expectedBytes: \(String(describing: expectedBytes)), identifier: \(String(describing: identifier)), name: \(String(describing: name)), battery: \(String(describing: battery)), status: \(String(describing: status)), candidatesJson: \(String(describing: candidatesJson)), filesJson: \(String(describing: filesJson)), rememberedIdentifier: \(String(describing: rememberedIdentifier)), rememberedName: \(String(describing: rememberedName)), firmwareVersion: \(String(describing: firmwareVersion)), syncStage: \(String(describing: syncStage)))"
   }
 }
 

@@ -186,7 +186,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await capture(tester, '08-device-connected');
-    await tester.tap(find.text('Return to recording'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(tester, HomePage(model));
+    await tester.tap(find.textContaining('Return to recording'));
     await tester.pumpAndSettle();
     await capture(tester, '09-recording');
     model.changed(reviewState(sequence: 3, phase: 'paused', connected: true));
@@ -230,8 +232,8 @@ void main() {
     model.changed(
       reviewState(sequence: 2, phase: 'recording', connected: true),
     );
-    await mount(tester, DevicePage(model), width: 360, scale: 1.5);
-    await tester.tap(find.text('Return to recording'));
+    await mount(tester, HomePage(model), width: 360, scale: 1.5);
+    await tester.tap(find.textContaining('Return to recording'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
@@ -254,8 +256,8 @@ void main() {
     addTearDown(model.dispose);
     var state = reviewState(sequence: 2, phase: 'recording', connected: true);
     model.changed(state);
-    await mount(tester, DevicePage(model));
-    await tester.tap(find.text('Return to recording'));
+    await mount(tester, HomePage(model));
+    await tester.tap(find.textContaining('Return to recording'));
     await tester.pumpAndSettle();
     expect(find.text('Live transcript'), findsNothing);
     await tester.pumpAndSettle();
@@ -275,8 +277,10 @@ void main() {
     state.device.receivedBytes = 600;
     state.device.status = 'Receiving audio · Original stays on your recorder';
     model.changed(state);
-    await mount(tester, DevicePage(model));
+    await mount(tester, HomePage(model));
     await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('60%'), findsOneWidget);
+    expect(find.byType(DevicePage), findsNothing);
     await capture(tester, '12-device-transfer');
     await tester.pumpWidget(const SizedBox.shrink());
   });

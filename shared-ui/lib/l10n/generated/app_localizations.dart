@@ -6685,6 +6685,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ask about this note'**
   String get labelf55902b27a26;
+
+  /// No description provided for @addRecorder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add recorder'**
+  String get addRecorder;
+
+  /// No description provided for @recorderWake.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake your recorder'**
+  String get recorderWake;
+
+  /// No description provided for @recorderPairingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on your JWD recorder and keep it close to this phone.'**
+  String get recorderPairingHint;
+
+  /// No description provided for @recorderSerialNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Serial number'**
+  String get recorderSerialNumber;
+
+  /// No description provided for @recorderFirmwareUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware update'**
+  String get recorderFirmwareUpdate;
+
+  /// No description provided for @recorderFirmwareCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current firmware'**
+  String get recorderFirmwareCurrent;
+
+  /// No description provided for @recorderFirmwareUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No firmware package is available in Teno.'**
+  String get recorderFirmwareUnavailable;
+
+  /// No description provided for @recorderFirmwareRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read firmware version'**
+  String get recorderFirmwareRead;
+
+  /// No description provided for @recorderUnpair.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpair recorder'**
+  String get recorderUnpair;
+
+  /// No description provided for @recorderUnpairQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpair recorder?'**
+  String get recorderUnpairQuestion;
+
+  /// No description provided for @recorderUnpairHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The recorder will be removed from this phone. Recordings on the card and in Teno are kept.'**
+  String get recorderUnpairHint;
+
+  /// No description provided for @recorderRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorder removed'**
+  String get recorderRemoved;
+
+  /// No description provided for @recorderVerifying.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying complete recording'**
+  String get recorderVerifying;
+
+  /// No description provided for @recorderTransferInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorder sync interrupted'**
+  String get recorderTransferInterrupted;
+
+  /// No description provided for @recorderRemoveBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish recording and syncing before removing this recorder.'**
+  String get recorderRemoveBusy;
+
+  /// No description provided for @recorderRemoveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove the recorder. Try again.'**
+  String get recorderRemoveError;
 }
 
 class _AppLocalizationsDelegate

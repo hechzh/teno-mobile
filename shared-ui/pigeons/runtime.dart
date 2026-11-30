@@ -66,6 +66,10 @@ class DeviceState {
     required this.status,
     required this.candidatesJson,
     required this.filesJson,
+    this.rememberedIdentifier,
+    this.rememberedName,
+    this.firmwareVersion,
+    this.syncStage,
   });
   bool connected;
   bool authorized;
@@ -80,6 +84,10 @@ class DeviceState {
   String status;
   String candidatesJson;
   String filesJson;
+  String? rememberedIdentifier;
+  String? rememberedName;
+  String? firmwareVersion;
+  String? syncStage;
 }
 
 class PlaybackState {
@@ -139,6 +147,8 @@ enum DeviceAction {
   stop,
   sync,
   cancelTransfer,
+  reconnectRemembered,
+  unpair,
 }
 
 enum PlaybackAction { play, pause, seek, speed, stop }

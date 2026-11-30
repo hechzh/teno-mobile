@@ -264,8 +264,11 @@ void main() {
         'duration_ms': 8000,
       };
       final host = WorkspaceHost()
-        ..state = (reviewState(networkAvailable: false)
-          ..draftsJson = jsonEncode([draft]));
+        ..state = reviewState(networkAvailable: false);
+      host.state.device.receiving = true;
+      host.state.device.syncStage = 'receiving';
+      host.state.device.receivedBytes = 100;
+      host.state.device.expectedBytes = 100;
       final model = TenoModel(host: host)
         ..changed(host.state)
         ..personalCore = true;
@@ -284,9 +287,22 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 350));
 
       final title = find.text('录音卡同步示例');
+      expect(title, findsNothing);
+      expect(find.text('99%'), findsOneWidget);
+      host.state.device.syncStage = 'verifying';
+      model.changed(host.state);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('99%'), findsNothing);
+      expect(find.text('正在校验完整录音'), findsOneWidget);
+      expect(title, findsNothing);
+      host.state = reviewState(sequence: 2, networkAvailable: false)
+        ..draftsJson = jsonEncode([draft]);
+      model.changed(host.state);
+      await tester.pumpAndSettle();
+
       expect(title, findsOneWidget);
       expect(find.text('已保存在本机'), findsOneWidget);
       expect(find.text('网络不可用'), findsOneWidget);
@@ -296,7 +312,7 @@ void main() {
       expect(find.byType(PersonalLocalPage), findsNothing);
       await screenshot(tester, boundary, 'recorder-offline-home');
 
-      host.state = reviewState(sequence: 2)..draftsJson = jsonEncode([draft]);
+      host.state = reviewState(sequence: 3)..draftsJson = jsonEncode([draft]);
       model.changed(host.state);
       await tester.pumpAndSettle();
       expect(find.text('网络不可用'), findsNothing);
@@ -307,7 +323,7 @@ void main() {
       );
 
       host.requests.clear();
-      host.state = reviewState(sequence: 3)
+      host.state = reviewState(sequence: 4)
         ..draftsJson = jsonEncode([
           {...draft, 'recording_id': 'record-1', 'status': 'processing'},
         ]);
