@@ -37,6 +37,7 @@ class _PersonalHomeState extends State<PersonalHome> {
   final libraryCommands = ValueNotifier<String>('');
   final visited = <String>{'Home'};
   bool wasOnline = true;
+  int recorderHomeRequest = 0;
   String? lastDraftsJson;
   Set<String> uploadedDrafts = {};
   Timer? timer;
@@ -54,6 +55,7 @@ class _PersonalHomeState extends State<PersonalHome> {
     section = widget.initialSection;
     visited.add(section);
     wasOnline = widget.model.runtime?.networkAvailable ?? true;
+    recorderHomeRequest = widget.model.recorderHomeRequest;
     lastDraftsJson = widget.model.runtime?.draftsJson;
     uploadedDrafts = uploadReceipts();
     widget.model.addListener(runtimeChanged);
@@ -65,6 +67,12 @@ class _PersonalHomeState extends State<PersonalHome> {
   }
 
   void runtimeChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (recorderHomeRequest != widget.model.recorderHomeRequest) {
+      recorderHomeRequest = widget.model.recorderHomeRequest;
+      if (section != 'Home') navigate('Home');
+    }
     route();
     final state = widget.model.runtime;
     if (state == null) return;
@@ -118,7 +126,11 @@ class _PersonalHomeState extends State<PersonalHome> {
       } else if (!widget.model.webExperience && value.startsWith('capture:')) {
         unawaited(showRecorder(context, widget.model));
       } else if (!widget.model.webExperience && value.startsWith('device:')) {
-        unawaited(push(context, DevicePage(widget.model)));
+        if (widget.model.syncingRecorder) {
+          showRecorderHome(context, widget.model);
+        } else {
+          unawaited(push(context, DevicePage(widget.model)));
+        }
       }
     });
   }
@@ -289,9 +301,7 @@ class _PersonalHomeState extends State<PersonalHome> {
     if (mounted) await load();
   }
 
-  Future<void> record() => widget.model.capturing
-      ? showRecorder(context, widget.model)
-      : push(context, DevicePage(widget.model));
+  Future<void> record() => requestRecording(context, widget.model);
 
   Widget libraryMenu() => PopupMenuButton<String>(
     tooltip: ui(context, 'Library options'),
@@ -413,23 +423,42 @@ class _PersonalHomeState extends State<PersonalHome> {
                 if (section == 'Home') ...[
                   if (!widget.model.webExperience)
                     Tooltip(
-                      message: ui(context, 'My recorder'),
+                      message: ui(
+                        context,
+                        widget.model.runtime!.device.authorized ||
+                                text(
+                                  widget
+                                      .model
+                                      .runtime!
+                                      .device
+                                      .rememberedIdentifier,
+                                ).isNotEmpty
+                            ? 'My recorder'
+                            : 'Add recorder',
+                      ),
                       child: ActionChip(
                         avatar: Icon(
-                          widget.model.capturing
+                          widget.model.capturing &&
+                                  widget.model.runtime!.capture.source ==
+                                      'device' &&
+                                  !widget.model.syncingRecorder
                               ? Icons.graphic_eq
                               : Icons.speaker_phone_outlined,
                           size: 18,
                         ),
                         label: Text(
                           widget.model.runtime!.device.authorized &&
-                                  RegExp(r'^\d+%$').hasMatch(
+                                  RegExp(r'^\d+%').hasMatch(
                                     widget.model.runtime!.device.battery,
                                   )
                               ? widget.model.runtime!.device.battery
+                                        .split('%')
+                                        .first +
+                                    '%'
                               : '',
                         ),
-                        onPressed: record,
+                        onPressed: () =>
+                            push(context, DevicePage(widget.model)),
                       ),
                     ),
                   CoreAction(Icons.search, 'Search', search),
@@ -586,6 +615,7 @@ class _PersonalHomeState extends State<PersonalHome> {
         children: [
           if (loading) const LinearProgressIndicator(minHeight: 2),
           if (error.isNotEmpty) ErrorNotice(error, retry: load),
+          if (!model.webExperience) RecorderTransferStatus(model),
           Row(
             children: [
               Expanded(child: heading('Folders')),
@@ -658,7 +688,10 @@ class _PersonalHomeState extends State<PersonalHome> {
               ),
             ],
           ),
-          if (!model.webExperience && model.capturing)
+          if (!model.webExperience &&
+              model.capturing &&
+              (!model.syncingRecorder ||
+                  model.runtime!.capture.source != 'device'))
             TextButton.icon(
               onPressed: record,
               icon: const Icon(Icons.graphic_eq),
@@ -674,7 +707,11 @@ class _PersonalHomeState extends State<PersonalHome> {
               await openPersonalItem(context, model, item);
               if (mounted) await load();
             }, showFolder: text(item['folder_title']).isNotEmpty),
-          if (!loading && recent.isEmpty && local.isEmpty && error.isEmpty)
+          if (!loading &&
+              recent.isEmpty &&
+              local.isEmpty &&
+              error.isEmpty &&
+              !model.syncingRecorder)
             EmptyState(
               'No files in this workspace',
               'Import a file to create your first note.',

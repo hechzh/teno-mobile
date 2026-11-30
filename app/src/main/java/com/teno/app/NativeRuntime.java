@@ -1,7 +1,10 @@
 package com.teno.app;
 
 import android.Manifest;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.*;
 import io.flutter.plugin.common.BinaryMessenger;
 import org.json.*;
@@ -103,7 +106,7 @@ final class NativeRuntime implements RuntimeHost {
         else if(phoneStarting&&RecorderService.error.isEmpty())phase="starting";
         else phoneStarting=false;
         if(!id.isEmpty())try{JSONObject draft=local(id);notes=draft.optString("notes");if(phase.equals("idle")&&status.isEmpty())status="Saved on this phone";}catch(Exception ignored){}
-        if(hardwareCapturing()||d.optBoolean("receiving")||d.optBoolean("converting")||d.optBoolean("syncing")){
+        if(phase.equals("idle")&&(hardwareCapturing()||d.optBoolean("receiving")||d.optBoolean("converting")||d.optBoolean("syncing"))){
             source="device";lastSource="device";int rs=d.optInt("record_state",-1);String pending=d.optString("pending");
             phase=rs==2?"paused":rs==1?"recording":rs<0&&!d.optString("record_name").isEmpty()?"interrupted":"idle";
             if(pending.equals("start"))phase="starting";else if(pending.equals("stop"))phase="stopping";
@@ -128,7 +131,11 @@ final class NativeRuntime implements RuntimeHost {
                 .setReceivedBytes(d.optLong("received")).setExpectedBytes(d.optLong("expected")).setIdentifier(d.optBoolean("connected")?d.optString("address"):store.recorderAddress())
                 .setName(d.optBoolean("connected")?d.optString("name"):store.recorderName()).setBattery(d.optString("battery","Not received"))
                 .setStatus(d.optString("message","Connect your recorder to get started.")).setCandidatesJson(candidates.toString())
-                .setFilesJson(d.optJSONArray("files")==null?"[]":d.getJSONArray("files").toString()).build())
+                .setFilesJson(d.optJSONArray("files")==null?"[]":d.getJSONArray("files").toString())
+                .setRememberedIdentifier(store.recorderAddress()).setRememberedName(store.recorderName())
+                .setFirmwareVersion(d.optBoolean("authorized")?d.optString("firmware"):"")
+                .setSyncStage(d.optBoolean("converting")?"verifying":d.optBoolean("receiving")?"receiving":
+                    d.optBoolean("syncing")?"preparing":d.optString("sync_error").isEmpty()?"":"failed").build())
             .setPlayback(media.state()).setDraftsJson(drafts.toString()).setUploadStatus(TransferService.message==null?"":TransferService.message)
             .setOpenRoute(route).setNetworkAvailable(networkAvailable).build();
     }
@@ -140,7 +147,7 @@ final class NativeRuntime implements RuntimeHost {
     }
     @Override public void logout(VoidResult result){
         work(result,()->{accountIdle();++deviceRequestGeneration;JwdService.accountClosing=true;JwdService.sessionEpoch.incrementAndGet();
-            if(JwdService.active)activity.startService(new Intent(activity,JwdService.class).setAction("disconnect"));
+            if(JwdService.active)activity.startService(new Intent(activity,JwdService.class).setAction("disconnect").putExtra("manual",false));
             UploadQueue.pauseAccount(activity);try{api.post("/api/v1/auth/logout",new JSONObject());}catch(IOException ignored){}finally{store.logout();}
             RecorderService.draftId="";RecorderService.error="";
             lastSource="phone";pendingPhoneId="";
@@ -191,9 +198,30 @@ final class NativeRuntime implements RuntimeHost {
             .putExtra("name",name).putExtra("session_epoch",JwdService.sessionEpoch.get()));
     }
     @Override public void controlDevice(DeviceAction action,String id,String name,VoidResult result){
+        if(action==DeviceAction.RECONNECT_REMEMBERED){
+            ui(result,()->{
+                if(!session().getSignedIn()||JwdService.accountClosing||JwdService.autoReconnectPaused()
+                        ||RecorderService.active||RecorderService.finishing||phoneStarting
+                        ||!BluetoothAdapter.checkBluetoothAddress(store.recorderAddress()))return;
+                if(Build.VERSION.SDK_INT>=31&&activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                        !=PackageManager.PERMISSION_GRANTED)return;
+                BluetoothManager manager=activity.getSystemService(BluetoothManager.class);
+                BluetoothAdapter adapter=manager==null?null:manager.getAdapter();
+                if(adapter!=null&&adapter.isEnabled())sendDevice(action,"","");
+            });
+            return;
+        }
         if(action!=DeviceAction.DISCONNECT&&action!=DeviceAction.STOP&&action!=DeviceAction.CANCEL_TRANSFER)try{signedIn();if(JwdService.accountClosing)throw new IOException("Sign in to continue.");}catch(Exception e){result.error(failure(e));return;}
         long generation=++deviceRequestGeneration;
-        if(action==DeviceAction.DISCONNECT){ui(result,()->sendDevice(action,id,name));return;}
+        if(action==DeviceAction.DISCONNECT||action==DeviceAction.UNPAIR){
+            ui(result,()->{
+                if(generation!=deviceRequestGeneration)return;
+                if(JwdService.active){sendDevice(action,id,name);return;}
+                if(action==DeviceAction.UNPAIR){signedIn();store.removeLocalRecorder();}
+                JwdService.pauseAutoReconnect();
+            });
+            return;
+        }
         activity.permissions(bluetoothPermissions(),()->ui(result,()->{if(generation==deviceRequestGeneration)sendDevice(action,id,name);}),e->{
             if(e instanceof SecurityException)e=new SecurityException(Build.VERSION.SDK_INT>=31
                     ?"Allow Nearby devices permission in Android settings.":"Allow Location permission in Android settings to scan for nearby devices.");

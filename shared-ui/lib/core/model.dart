@@ -141,6 +141,44 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
   bool _disposed = false;
   bool get signedIn => runtime?.session.signedIn ?? false;
   List<Json> get drafts => runtime == null ? [] : jsonRows(runtime!.draftsJson);
+  bool get syncingRecorder {
+    final device = runtime?.device;
+    return device?.receiving == true ||
+        const [
+          'preparing',
+          'receiving',
+          'verifying',
+        ].contains(device?.syncStage) ||
+        (runtime?.capture.source == 'device' &&
+            runtime?.capture.phase == 'saving');
+  }
+
+  int _recorderHomeRequest = 0;
+  int get recorderHomeRequest => _recorderHomeRequest;
+
+  void showRecorderSyncOnHome() {
+    _recorderHomeRequest++;
+    notifyListeners();
+  }
+
+  Future<void> reconnectRememberedRecorder() async {
+    final device = runtime?.device;
+    if (_disposed ||
+        webExperience ||
+        !signedIn ||
+        device == null ||
+        text(device.rememberedIdentifier).isEmpty ||
+        device.connected ||
+        device.busy ||
+        device.scanning)
+      return;
+    try {
+      await host.controlDevice(DeviceAction.reconnectRemembered, '', '');
+    } catch (_) {
+      // The device page remains available for an explicit connection.
+    }
+  }
+
   bool get capturing => [
     'starting',
     'recording',
@@ -180,7 +218,8 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
     if (_disposed) return;
     final previous = runtime;
     if (previous != null && state.sequence < previous.sequence) return;
-    if (previous?.session.scope != state.session.scope) {
+    final accountChanged = previous?.session.scope != state.session.scope;
+    if (accountChanged) {
       recordings = [];
       folders = [];
       error = '';
@@ -190,6 +229,7 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
     }
     runtime = state;
     notifyListeners();
+    if (accountChanged) unawaited(reconnectRememberedRecorder());
   }
 
   final Map<String, Future<Json>> _generations = {};

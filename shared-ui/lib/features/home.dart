@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/model.dart';
 import '../ui/widgets.dart';
+import '../ui/personal_widgets.dart';
 import 'recorder.dart';
 import 'library.dart';
 import 'detail.dart';
@@ -20,15 +21,21 @@ class _HomePageState extends State<HomePage> {
   String section = 'Home';
   final createAnchor = GlobalKey();
   String lastRoute = '';
+  int recorderHomeRequest = 0;
   TenoModel get model => widget.model;
   @override
   void initState() {
     super.initState();
+    recorderHomeRequest = model.recorderHomeRequest;
     model.addListener(routeEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) => routeEvent());
   }
 
   void routeEvent() {
+    if (recorderHomeRequest != model.recorderHomeRequest) {
+      recorderHomeRequest = model.recorderHomeRequest;
+      if (section != 'Home') setState(() => section = 'Home');
+    }
     final route = model.runtime?.openRoute ?? '';
     if (route.isEmpty || route == lastRoute || !mounted) return;
     lastRoute = route;
@@ -39,7 +46,11 @@ class _HomePageState extends State<HomePage> {
       } else if (route.startsWith('capture:')) {
         unawaited(showRecorder(context, model));
       } else if (route.startsWith('device:')) {
-        unawaited(push(context, DevicePage(model)));
+        if (model.syncingRecorder) {
+          showRecorderHome(context, model);
+        } else {
+          unawaited(push(context, DevicePage(model)));
+        }
       }
     });
   }
@@ -101,7 +112,7 @@ class _HomePageState extends State<HomePage> {
       ],
     );
     if (!mounted) return;
-    if (selected == 'Start recording') return push(context, DevicePage(model));
+    if (selected == 'Start recording') return requestRecording(context, model);
     if (selected == 'New chat') return push(context, ChatPage(model));
     if (selected == 'phone') return startPhone(context, model);
     if (selected == 'Import files')
@@ -142,9 +153,7 @@ class _HomePageState extends State<HomePage> {
           actions: [
             if (top)
               OutlinedButton.icon(
-                onPressed: () => model.capturing
-                    ? showRecorder(context, model)
-                    : push(context, DevicePage(model)),
+                onPressed: () => push(context, DevicePage(model)),
                 icon: Icon(
                   Icons.speaker_phone_outlined,
                   size: 20,
@@ -290,7 +299,10 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          if (model.capturing)
+          RecorderTransferStatus(model),
+          if (model.capturing &&
+              (!model.syncingRecorder ||
+                  model.runtime!.capture.source != 'device'))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: OutlinedButton.icon(
@@ -312,15 +324,25 @@ class _HomePageState extends State<HomePage> {
               style: TextStyle(color: muted, fontSize: 12),
             ),
             for (final record in local)
-              RecordTile(
-                record,
-                () => push(context, LocalPage(model, text(record['id']))),
-                local: true,
-              ),
+              if (record['source'] == 'jwd_ble')
+                CoreTile(
+                  {...record, 'type': 'recording'},
+                  model.runtime?.networkAvailable == false
+                      ? null
+                      : () =>
+                            push(context, LocalPage(model, text(record['id']))),
+                )
+              else
+                RecordTile(
+                  record,
+                  () => push(context, LocalPage(model, text(record['id']))),
+                  local: true,
+                ),
           ],
           if (model.recordings.isEmpty &&
               local.isEmpty &&
               !model.loading &&
+              !model.syncingRecorder &&
               model.error.isEmpty)
             EmptyState(
               'Your recordings start here',

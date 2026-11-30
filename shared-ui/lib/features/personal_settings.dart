@@ -13,7 +13,6 @@ import 'interface_language.dart';
 import 'routes/personal_notes.dart';
 import 'note_templates.dart';
 import 'routes/personal_mcp.dart';
-import 'routes/personal_recorders.dart';
 import '../l10n/ui_strings.dart';
 
 Widget settingsGroup(BuildContext context, String title) => Padding(
@@ -55,6 +54,12 @@ class PersonalSettings extends StatelessWidget {
       if (!model.webExperience) ...[
         settingsEntry(
           context,
+          'My recorders',
+          Icons.devices_other,
+          () => push(context, DevicePage(model)),
+        ),
+        settingsEntry(
+          context,
           'Recorder',
           Icons.speaker_phone_outlined,
           () => push(context, PersonalRecorderPreferences(model)),
@@ -72,12 +77,6 @@ class PersonalSettings extends StatelessWidget {
           () => push(context, PersonalCalendarPage(model)),
         ),
       ],
-      settingsEntry(
-        context,
-        'My recorders',
-        Icons.devices_other,
-        () => push(context, MyRecordersPage(model)),
-      ),
       settingsEntry(
         context,
         'Templates',

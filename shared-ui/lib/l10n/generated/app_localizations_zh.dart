@@ -3361,4 +3361,52 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get labelf55902b27a26 => '对此笔记提问';
+
+  @override
+  String get addRecorder => '添加录音卡';
+
+  @override
+  String get recorderWake => '唤醒录音卡';
+
+  @override
+  String get recorderPairingHint => '打开 JWD 录音卡，并将它靠近手机。';
+
+  @override
+  String get recorderSerialNumber => '序列号';
+
+  @override
+  String get recorderFirmwareUpdate => '固件更新';
+
+  @override
+  String get recorderFirmwareCurrent => '当前固件版本';
+
+  @override
+  String get recorderFirmwareUnavailable => 'TENO 暂无可用的固件更新包。';
+
+  @override
+  String get recorderFirmwareRead => '读取固件版本';
+
+  @override
+  String get recorderUnpair => '解绑设备';
+
+  @override
+  String get recorderUnpairQuestion => '解绑这张录音卡？';
+
+  @override
+  String get recorderUnpairHint => '将从本机移除此录音卡，卡内和 TENO 中的录音会保留。';
+
+  @override
+  String get recorderRemoved => '已从本机移除录音卡';
+
+  @override
+  String get recorderVerifying => '正在校验完整录音';
+
+  @override
+  String get recorderTransferInterrupted => '录音卡同步中断';
+
+  @override
+  String get recorderRemoveBusy => '请先完成录音和同步，再解绑设备。';
+
+  @override
+  String get recorderRemoveError => '无法解绑录音卡，请重试。';
 }

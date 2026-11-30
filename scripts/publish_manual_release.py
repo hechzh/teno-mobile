@@ -76,14 +76,14 @@ def android(*, verify_web=True):
         'physical': 'pending', 'distribution': 'internal',
         'title': manifest.get('title', words(f'Android {VERSION} / {CODE}', f'Android {VERSION} / {CODE}')),
         'changes': manifest['changes'],
-        'modules': [
+        'modules': manifest.get('modules', [
             {'key': 'library', 'scope': words('录音卡同步、个人资料和录音上传', 'Recorder sync, personal library and audio upload'),
              'implementation': 'implemented', 'verification': 'passed', 'pending': words('真实手机交互验收', 'Physical handset interaction')},
             {'key': 'summary', 'scope': words('笔记页主题定位', 'Note topic navigation'),
              'implementation': 'implemented', 'verification': 'passed'},
             {'key': 'distribution', 'scope': words('APK 包名、版本和原签名', 'APK identity, version and original signer'),
              'implementation': 'implemented', 'verification': 'passed', 'pending': words('真实手机覆盖安装', 'Physical in-place upgrade')},
-        ],
+        ]),
         'tests': manifest['tests'] + ([{
             'name': words('线上 Web 和 APK 的版本、构建号及源码提交匹配', 'Deployed Web and APK version, build and source match'),
             'status': 'passed', 'environment': 'server', 'source': rel(MANIFEST),
@@ -103,9 +103,14 @@ def android(*, verify_web=True):
              evidence(SCREENSHOTS / 'workspace-home-zh.png', 'screenshot', '个人空间首页', 'Personal workspace home'),
              evidence(SCREENSHOTS / 'recorder-offline-home-zh.png', 'screenshot', '录音卡离线同步状态', 'Offline recorder sync on Home'),
              evidence(SCREENSHOTS / 'cloud-processing-zh.png', 'screenshot', '云端处理设置', 'Cloud processing settings')]
-    if (SCREENSHOTS / 'topics-right-zh.png').is_file():
-        files.append(evidence(SCREENSHOTS / 'topics-right-zh.png', 'screenshot',
-                              '笔记右侧主题目录', 'Right-side note topics'))
+    for name, zh, en in [
+        ('topics-right-zh.png', '笔记右侧主题目录', 'Right-side note topics'),
+        ('recorder-add.png', '首次添加录音卡', 'Add a recorder'),
+        ('recorder-home-sync.png', '首页同步进度', 'Recorder sync on Home'),
+        ('recorder-details.png', '录音卡设备页', 'Recorder details'),
+    ]:
+        if (SCREENSHOTS / name).is_file():
+            files.append(evidence(SCREENSHOTS / name, 'screenshot', zh, en))
     return {'report': report, 'files': files}
 
 

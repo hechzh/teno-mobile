@@ -1149,5 +1149,21 @@
   "labelc243c93b3462": "会议地点",
   "label39914936b18f": "录音时间",
   "labelbf2d27f6f568": "上传时间",
-  "labelf55902b27a26": "对此笔记提问"
+  "labelf55902b27a26": "对此笔记提问",
+  "addRecorder": "添加录音卡",
+  "recorderWake": "唤醒录音卡",
+  "recorderPairingHint": "打开 JWD 录音卡，并将它靠近手机。",
+  "recorderSerialNumber": "序列号",
+  "recorderFirmwareUpdate": "固件更新",
+  "recorderFirmwareCurrent": "当前固件版本",
+  "recorderFirmwareUnavailable": "TENO 暂无可用的固件更新包。",
+  "recorderFirmwareRead": "读取固件版本",
+  "recorderUnpair": "解绑设备",
+  "recorderUnpairQuestion": "解绑这张录音卡？",
+  "recorderUnpairHint": "将从本机移除此录音卡，卡内和 TENO 中的录音会保留。",
+  "recorderRemoved": "已从本机移除录音卡",
+  "recorderVerifying": "正在校验完整录音",
+  "recorderTransferInterrupted": "录音卡同步中断",
+  "recorderRemoveBusy": "请先完成录音和同步，再解绑设备。",
+  "recorderRemoveError": "无法解绑录音卡，请重试。"
 }

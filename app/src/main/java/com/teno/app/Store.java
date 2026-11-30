@@ -63,6 +63,11 @@ public final class Store {
     public String recorderAddress(){return prefs.getString("jwd.last_address."+scope(),legacyOwner()?prefs.getString("jwd.last_address",""):"");}
     public String recorderName(){return prefs.getString("jwd.last_name."+scope(),legacyOwner()?prefs.getString("jwd.last_name","Recorder"):"Recorder");}
     public void rememberRecorder(String address,String name){prefs.edit().putString("jwd.last_address."+scope(),address).putString("jwd.last_name."+scope(),name).commit();}
+    public void removeLocalRecorder()throws IOException{
+        String owner=scope();
+        if(!prefs.edit().putString("jwd.last_address."+owner,"").remove("jwd.last_name."+owner).remove("jwd.selected."+owner).commit())
+            throw new IOException("Could not remove the recorder. Try again.");
+    }
     public String selectedRecorder(){return prefs.getString("jwd.selected."+scope(),"");}
     public void selectRecorder(String hardware){prefs.edit().putString("jwd.selected."+scope(),hardware).putString("jwd.last_address."+scope(),"").commit();}
     public JSONObject recorderIdentity(String address)throws Exception{return new JSONObject(prefs.getString("jwd.identity."+scope()+"."+address,"{}"));}

@@ -5,12 +5,10 @@ import 'package:flutter/material.dart';
 import '../core/model.dart';
 import '../platform/runtime.g.dart';
 import '../ui/widgets.dart';
-import '../ui/processing_progress.dart';
 import '../ui/personal_widgets.dart';
 import 'detail.dart';
 import 'generation_options.dart';
 import 'personal_import.dart';
-import 'personal_recorders.dart';
 
 Future<void> startPhone(BuildContext context, TenoModel model) async =>
     perform(context, () async {
@@ -22,35 +20,160 @@ Future<void> startPhone(BuildContext context, TenoModel model) async =>
       if (context.mounted) await showRecorder(context, model);
     });
 
-Future<void> showRecorder(BuildContext context, TenoModel model) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: .20),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(8),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: Theme.of(context).colorScheme.outlineVariant,
-              width: .7,
-            ),
+void showRecorderHome(BuildContext context, TenoModel model) {
+  model.showRecorderSyncOnHome();
+  Navigator.of(context).popUntil((route) => route.isFirst);
+}
+
+Future<void> requestRecording(BuildContext context, TenoModel model) async {
+  if (model.capturing || model.syncingRecorder) {
+    return showRecorder(context, model);
+  }
+  final device = model.runtime!.device;
+  if (device.authorized) {
+    if (device.busy) return;
+    return perform(context, () async {
+      await model.host.controlDevice(DeviceAction.start, '', '');
+      model.changed(await model.host.snapshot());
+      if (context.mounted) await showRecorder(context, model);
+    });
+  }
+  final choice = await showModalBottomSheet<bool>(
+    context: context,
+    useSafeArea: true,
+    builder: (sheet) => Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MenuRow(
+            Icons.speaker_phone_outlined,
+            text(device.rememberedIdentifier).isEmpty
+                ? 'Add recorder'
+                : 'Reconnect recorder',
+            () => Navigator.pop(sheet, false),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: Material(
-              color: Colors.transparent,
-              child: RecorderSheet(model),
-            ),
+          MenuRow(
+            Icons.phone_android,
+            'Record with phone',
+            () => Navigator.pop(sheet, true),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (!context.mounted || choice == null) return;
+  if (choice) {
+    await startPhone(context, model);
+  } else {
+    await push(context, DevicePage(model));
+  }
+}
+
+Future<void> showRecorder(BuildContext context, TenoModel model) async {
+  if (model.syncingRecorder &&
+      (!model.capturing || model.runtime!.capture.source == 'device')) {
+    showRecorderHome(context, model);
+    return;
+  }
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: false,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: .20),
+    builder: (_) => Padding(
+      padding: const EdgeInsets.all(8),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+            width: .7,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Material(
+            color: Colors.transparent,
+            child: RecorderSheet(model),
           ),
         ),
       ),
+    ),
+  );
+}
+
+class RecorderTransferStatus extends StatelessWidget {
+  const RecorderTransferStatus(this.model, {super.key});
+  final TenoModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final device = model.runtime!.device;
+    if (device.syncStage == 'failed') {
+      return Card(
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 12),
+        child: MenuRow(
+          Icons.sync_problem,
+          'Recorder sync interrupted',
+          () => push(context, DevicePage(model)),
+        ),
+      );
+    }
+    if (!model.syncingRecorder) return const SizedBox.shrink();
+    final verifying = device.syncStage == 'verifying';
+    final receiving = device.receiving && !verifying;
+    final progress = receiving && device.expectedBytes > 0
+        ? (device.receivedBytes / device.expectedBytes).clamp(0.0, .99)
+        : null;
+    final title = verifying
+        ? 'Verifying complete recording'
+        : receiving
+        ? 'Syncing from recorder'
+        : 'Preparing to sync recording';
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 12),
+      color: colors.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.sync, size: 18, color: colors.primary),
+                const SizedBox(width: 10),
+                Expanded(child: UiText(title)),
+                if (progress != null) Text('${(progress * 100).round()}%'),
+                if (receiving)
+                  IconButton(
+                    tooltip: ui(context, 'Pause transfer'),
+                    onPressed: () => perform(
+                      context,
+                      () => model.host.controlDevice(
+                        DeviceAction.cancelTransfer,
+                        '',
+                        '',
+                      ),
+                    ),
+                    icon: const Icon(Icons.pause_circle_outline),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: progress, minHeight: 3),
+          ],
+        ),
+      ),
     );
+  }
+}
 
 class DevicePage extends StatefulWidget {
   const DevicePage(this.model, {super.key, this.selectedHardwareId = ''});
@@ -65,6 +188,7 @@ class _DevicePageState extends State<DevicePage> {
   bool initiating = false;
   int scanAttempt = 0;
   bool showNearby = false;
+  bool startedConnection = false;
   String deviceError = '';
   @override
   void initState() {
@@ -75,7 +199,8 @@ class _DevicePageState extends State<DevicePage> {
           !model.runtime!.device.authorized &&
           !model.runtime!.device.connected &&
           !model.runtime!.device.busy &&
-          !model.runtime!.device.scanning) {
+          !model.runtime!.device.scanning &&
+          text(model.runtime!.device.rememberedIdentifier).isEmpty) {
         connectAutomatically();
       }
     });
@@ -84,7 +209,8 @@ class _DevicePageState extends State<DevicePage> {
   @override
   void dispose() {
     final device = model.runtime?.device;
-    if (device != null &&
+    if (startedConnection &&
+        device != null &&
         !device.authorized &&
         (initiating || device.scanning || device.busy || device.connected)) {
       unawaited(
@@ -96,20 +222,30 @@ class _DevicePageState extends State<DevicePage> {
     super.dispose();
   }
 
-  Future<void> command(
+  Future<bool> command(
     DeviceAction action, {
     String id = '',
     String name = '',
   }) async {
-    if (action == DeviceAction.disconnect) {
+    if (action == DeviceAction.disconnect || action == DeviceAction.unpair) {
       scanAttempt++;
       if (initiating) setState(() => initiating = false);
     }
     if (deviceError.isNotEmpty) setState(() => deviceError = '');
     try {
+      if (const [
+        DeviceAction.scan,
+        DeviceAction.compatibilityScan,
+        DeviceAction.connect,
+        DeviceAction.probe,
+      ].contains(action)) {
+        startedConnection = true;
+      }
       await model.host.controlDevice(action, id, name);
+      return true;
     } catch (e) {
       if (mounted) setState(() => deviceError = TenoModel.friendly(e));
+      return false;
     }
   }
 
@@ -124,7 +260,7 @@ class _DevicePageState extends State<DevicePage> {
       deviceError = '';
     });
     try {
-      // Claim also provisions the key. Offline owners can still scan and reconnect.
+      // Prepare the existing device key. Previously saved connections can work offline.
       try {
         await model
             .api('POST', '/api/v1/recorders/prepare', {})
@@ -236,303 +372,328 @@ class _DevicePageState extends State<DevicePage> {
     );
   }
 
+  Future<void> sync() async {
+    if (await command(DeviceAction.sync) && mounted) {
+      showRecorderHome(context, model);
+    }
+  }
+
+  Future<void> unpair() async {
+    final scope = model.runtime!.session.scope;
+    final accepted = await confirm(
+      context,
+      'Unpair recorder?',
+      'The recorder will be removed from this phone. Recordings on the card and in Teno are kept.',
+    );
+    if (accepted && mounted && model.runtime?.session.scope == scope) {
+      await command(DeviceAction.unpair);
+    }
+  }
+
+  Widget recorderIcon(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: colors.secondaryContainer,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Icon(
+            Icons.speaker_phone_outlined,
+            size: 48,
+            color: colors.onSecondaryContainer,
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> connectionHelp(DeviceState device, {required bool remembered}) {
+    final connecting = initiating || device.busy || device.scanning;
+    final nearby = jsonRows(device.candidatesJson)
+        .where(
+          (row) =>
+              text(row['address']).isNotEmpty &&
+              (row['scan_source'] != 'remembered' ||
+                  row['gatt_status'] == 'verified'),
+        )
+        .toList();
+    final rejected = nearby
+        .where(
+          (row) =>
+              row['key_rejected'] == true &&
+              row['gatt_status'] == 'verified' &&
+              (device.identifier.isEmpty ||
+                  row['address'] == device.identifier),
+        )
+        .firstOrNull;
+    final physical = device.connected && !connecting
+        ? nearby
+              .where(
+                (row) =>
+                    row['address'] == device.identifier &&
+                    row['gatt_status'] == 'verified' &&
+                    row['operation_compat'] == true &&
+                    row['identity_timeout'] == true &&
+                    text(row['compat_token']).isNotEmpty,
+              )
+              .firstOrNull
+        : null;
+    return [
+      if (physical != null)
+        FilledButton.icon(
+          onPressed: () => confirmPhysicalRecorder(physical),
+          icon: const Icon(Icons.bluetooth_connected),
+          label: const UiText('Authorize this recorder'),
+        ),
+      if (connecting) ...[
+        const LinearProgressIndicator(minHeight: 3),
+        TextButton(
+          onPressed: () => command(DeviceAction.disconnect),
+          child: const UiText('Cancel connection'),
+        ),
+      ] else if (!device.connected) ...[
+        FilledButton(
+          onPressed: remembered
+              ? () => command(
+                  DeviceAction.connect,
+                  id: text(device.rememberedIdentifier),
+                  name: text(device.rememberedName),
+                )
+              : connectAutomatically,
+          child: UiText(remembered ? 'Reconnect recorder' : 'Retry connection'),
+        ),
+        if (remembered)
+          TextButton(
+            onPressed: connectAutomatically,
+            child: const UiText('Scan for recorders'),
+          )
+        else if (defaultTargetPlatform == TargetPlatform.android)
+          TextButton(
+            onPressed: () =>
+                connectAutomatically(DeviceAction.compatibilityScan),
+            child: const UiText('Compatibility scan'),
+          ),
+      ] else
+        TextButton(
+          onPressed: () => command(DeviceAction.disconnect),
+          child: const UiText('Disconnect'),
+        ),
+      if (!connecting && rejected != null)
+        TextButton(
+          onPressed: () => restoreDeviceCode(
+            text(rejected['address']),
+            text(rejected['name']),
+          ),
+          child: const UiText('Restore original device code'),
+        ),
+      if (!connecting && !device.connected && nearby.isNotEmpty) ...[
+        TextButton(
+          onPressed: () => setState(() => showNearby = !showNearby),
+          child: Text(
+            showNearby
+                ? ui(context, 'Hide other devices')
+                : context.strings.otherDeviceCount(nearby.length),
+          ),
+        ),
+        if (showNearby)
+          for (final row in nearby)
+            ListTile(
+              title: Text(
+                text(row['name']).isEmpty ||
+                        row['name'] == 'Unnamed Bluetooth device'
+                    ? text(row['address'])
+                    : text(row['name']),
+              ),
+              subtitle: Text(
+                statusText(
+                  context,
+                  text(row['probe_error']).isNotEmpty
+                      ? text(row['probe_error'])
+                      : switch (row['gatt_status']) {
+                          'verified' => 'Recording service verified · Connect',
+                          'unsupported' => 'Recording service unavailable',
+                          _ => 'Ready for device verification',
+                        },
+                ),
+              ),
+              enabled: row['gatt_status'] != 'unsupported',
+              onTap: () => command(
+                row['gatt_status'] == 'verified'
+                    ? DeviceAction.connect
+                    : DeviceAction.probe,
+                id: text(row['address']),
+                name: text(row['name']),
+              ),
+            ),
+      ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: model,
+    builder: (context, _) {
+      if (!model.signedIn) {
+        return const PageFrame(
+          title: 'Recorder',
+          child: Center(child: UiText('Sign in to continue.')),
+        );
+      }
+      final device = model.runtime!.device;
+      final remembered = text(device.rememberedIdentifier).isNotEmpty;
+      final known = remembered || device.authorized;
+      final name = device.authorized
+          ? device.name
+          : text(device.rememberedName);
+      // The JWD SDK treats an 11-character suffix following an underscore as the serial.
+      final nameParts = name.split('_');
+      final serial = nameParts.length > 1 && nameParts.last.length == 11
+          ? nameParts.last
+          : '';
+      final busy = initiating || device.busy || device.scanning;
+      final canManage =
+          !busy &&
+          (!model.capturing || model.runtime!.capture.phase == 'interrupted');
+      final canTransfer = device.authorized && !busy && !model.capturing;
+      final status = deviceError.isNotEmpty
+          ? statusText(context, deviceError)
+          : device.authorized && !busy && device.syncStage != 'failed'
+          ? ui(context, 'Recorder connected')
+          : statusText(context, device.status);
+      return PageFrame(
+        title: known ? 'My recorder' : 'Add recorder',
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+          children: [
+            recorderIcon(context),
+            const SizedBox(height: 12),
+            Text(
+              known
+                  ? (name.isEmpty ? ui(context, 'Recorder') : name)
+                  : ui(context, 'Wake your recorder'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            if (!known)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: UiText(
+                  'Turn on your JWD recorder and keep it close to this phone.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                status,
+                style: TextStyle(color: subtle(context)),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            if (!device.authorized)
+              ...connectionHelp(device, remembered: remembered),
+            if (known) ...[
+              const Divider(),
+              MenuRow(
+                Icons.battery_std_outlined,
+                'Battery',
+                null,
+                trailing: Text(
+                  device.authorized
+                      ? statusText(context, device.battery)
+                      : ui(context, 'Not received'),
+                ),
+              ),
+              MenuRow(
+                Icons.numbers,
+                'Serial number',
+                null,
+                trailing: Text(
+                  serial.isEmpty ? ui(context, 'Not received') : serial,
+                ),
+              ),
+              MenuRow(
+                Icons.system_update_outlined,
+                'Firmware update',
+                () => push(context, RecorderFirmwarePage(model)),
+              ),
+              MenuRow(
+                Icons.sync,
+                'Sync recordings to this phone',
+                canTransfer ? sync : null,
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: canTransfer
+                      ? subtle(context)
+                      : Theme.of(context).disabledColor,
+                ),
+              ),
+              const Divider(),
+              if (device.authorized)
+                OutlinedButton(
+                  onPressed: canManage
+                      ? () => command(DeviceAction.disconnect)
+                      : null,
+                  child: const UiText('Disconnect'),
+                ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: canManage ? unpair : null,
+                child: const UiText('Unpair recorder'),
+              ),
+            ] else
+              TextButton(
+                onPressed: () => startPhone(context, model),
+                child: const UiText('Record with phone'),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class RecorderFirmwarePage extends StatelessWidget {
+  const RecorderFirmwarePage(this.model, {super.key});
+  final TenoModel model;
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: model,
     builder: (context, _) {
       final device = model.runtime!.device;
-      if (!model.signedIn)
-        return const PageFrame(
-          title: 'Recorder',
-          child: Center(child: UiText('Sign in to continue.')),
-        );
-      final connecting = initiating || device.busy || device.scanning;
-      final nearby = jsonRows(device.candidatesJson)
-          .where(
-            (row) =>
-                text(row['address']).isNotEmpty &&
-                (row['scan_source'] != 'remembered' ||
-                    row['gatt_status'] == 'verified'),
-          )
-          .toList();
-      final rejected = nearby
-          .where(
-            (row) =>
-                row['key_rejected'] == true &&
-                row['gatt_status'] == 'verified' &&
-                (device.identifier.isEmpty ||
-                    row['address'] == device.identifier),
-          )
-          .firstOrNull;
-      final physical = device.connected && !device.authorized && !device.busy
-          ? nearby
-                .where(
-                  (row) =>
-                      row['address'] == device.identifier &&
-                      row['gatt_status'] == 'verified' &&
-                      row['operation_compat'] == true &&
-                      row['identity_timeout'] == true &&
-                      text(row['compat_token']).isNotEmpty,
-                )
-                .firstOrNull
-          : null;
-      if (device.receiving) {
-        return PageFrame(
-          title: 'Saving recording',
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              const SizedBox(height: 60),
-              const Icon(Icons.downloading_outlined, size: 72, color: muted),
-              const SizedBox(height: 32),
-              const UiText(
-                'Saving to this phone',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 20),
-              const UiText('Saved on recorder'),
-              Text(
-                statusText(context, device.status),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: muted),
-              ),
-              const SizedBox(height: 36),
-              LinearProgressIndicator(
-                value: device.expectedBytes > 0
-                    ? (device.receivedBytes / device.expectedBytes).clamp(0, 1)
-                    : null,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                device.expectedBytes > 0
-                    ? ((device.receivedBytes / device.expectedBytes) * 100)
-                              .clamp(0, 100)
-                              .toStringAsFixed(0) +
-                          '% received'
-                    : 'Waiting for recorder',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 36),
-              const UiText(
-                'The complete file is checked before it is saved and uploaded. Originals stay on your recorder.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: muted),
-              ),
-              const SizedBox(height: 32),
-              OutlinedButton(
-                onPressed: () => command(DeviceAction.cancelTransfer),
-                child: const UiText('Pause transfer'),
-              ),
-            ],
-          ),
-        );
-      }
+      final firmware = text(device.firmwareVersion).trim();
       return PageFrame(
-        title: device.authorized ? 'Your recorder' : 'Connect a recorder',
+        title: 'Firmware update',
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(22),
           children: [
-            const SizedBox(height: 20),
-            Icon(
-              Icons.speaker_phone_outlined,
-              size: 100,
-              color: device.authorized
-                  ? Theme.of(context).colorScheme.onSurface
-                  : muted,
+            MenuRow(
+              Icons.memory_outlined,
+              'Current firmware',
+              null,
+              subtitle: firmware.isEmpty ? 'Not received' : firmware,
             ),
-            const SizedBox(height: 28),
-            Text(
-              device.authorized
-                  ? device.name
-                  : ui(
-                      context,
-                      connecting
-                          ? 'Connecting your JWD recorder'
-                          : device.connected
-                          ? 'Recorder found'
-                          : 'Recorder not connected',
-                    ),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w600),
-            ),
+            const Divider(),
+            const UiText('No firmware package is available in Teno.'),
             const SizedBox(height: 12),
-            Text(
-              statusText(
-                context,
-                deviceError.isEmpty ? device.status : deviceError,
-              ),
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: muted),
-            ),
-            const SizedBox(height: 24),
-            if (physical != null)
-              FilledButton.icon(
-                onPressed: () => confirmPhysicalRecorder(physical),
-                icon: const Icon(Icons.bluetooth_connected),
-                label: const UiText('Authorize this recorder'),
-              ),
-            RecorderRegistration(model),
-            if (device.authorized) ...[
-              MenuRow(
-                Icons.battery_std,
-                'Battery',
-                null,
-                trailing: Text(device.battery),
-              ),
-              MenuRow(
-                Icons.key_outlined,
-                'Device key backup',
-                () => perform(context, model.host.showDeviceKey),
-              ),
-              FilledButton(
-                onPressed: device.busy
-                    ? null
-                    : () => perform(context, () async {
-                        if (!model.capturing)
-                          await model.host.controlDevice(
-                            DeviceAction.start,
-                            '',
-                            '',
-                          );
-                        model.changed(await model.host.snapshot());
-                        if (context.mounted) await showRecorder(context, model);
-                      }),
-                child: UiText(
-                  model.capturing ? 'Return to recording' : 'Start recording',
-                ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: device.busy || model.capturing
-                    ? null
-                    : () => command(DeviceAction.sync),
-                child: const UiText('Sync recordings to this phone'),
-              ),
-              TextButton(
-                onPressed: device.busy
-                    ? null
-                    : () => command(DeviceAction.refresh),
-                child: const UiText('Refresh device status'),
-              ),
-              TextButton(
-                onPressed: () => command(DeviceAction.disconnect),
-                child: const UiText('Disconnect'),
-              ),
-            ] else ...[
-              if (connecting) ...[
-                const Center(child: CircularProgressIndicator()),
-                const SizedBox(height: 20),
-                if (!device.connected)
-                  const UiText(
-                    'Searching, verifying and connecting automatically.',
-                    textAlign: TextAlign.center,
-                  ),
-                TextButton(
-                  onPressed: () => command(DeviceAction.disconnect),
-                  child: const UiText('Cancel connection'),
-                ),
-              ] else if (!device.connected) ...[
-                FilledButton(
-                  onPressed: connectAutomatically,
-                  child: const UiText('Retry connection'),
-                ),
-                if (defaultTargetPlatform == TargetPlatform.android)
-                  TextButton(
-                    onPressed: () =>
-                        connectAutomatically(DeviceAction.compatibilityScan),
-                    child: const UiText('Compatibility scan'),
-                  ),
-              ] else
-                TextButton(
-                  onPressed: () => command(DeviceAction.disconnect),
-                  child: const UiText('Disconnect'),
-                ),
-              if (!connecting && rejected != null)
-                TextButton(
-                  onPressed: () => restoreDeviceCode(
-                    text(rejected['address']),
-                    text(rejected['name']),
-                  ),
-                  child: const UiText('Restore original device code'),
-                ),
-              if (!device.connected && nearby.isNotEmpty) ...[
-                TextButton(
-                  onPressed: () => setState(() => showNearby = !showNearby),
-                  child: Text(
-                    showNearby
-                        ? ui(context, 'Hide other devices')
-                        : context.strings.otherDeviceCount(nearby.length),
-                  ),
-                ),
-                if (showNearby)
-                  for (final row in nearby)
-                    ListTile(
-                      title: Text(
-                        text(row['name']).isEmpty ||
-                                row['name'] == 'Unnamed Bluetooth device'
-                            ? text(row['address'])
-                            : text(row['name']),
+            OutlinedButton(
+              onPressed: device.authorized && !device.busy && !model.capturing
+                  ? () => perform(
+                      context,
+                      () => model.host.controlDevice(
+                        DeviceAction.refresh,
+                        '',
+                        '',
                       ),
-                      subtitle: Text(
-                        statusText(
-                          context,
-                          text(row['probe_error']).isNotEmpty
-                              ? text(row['probe_error'])
-                              : switch (row['gatt_status']) {
-                                  'verified' =>
-                                    'Recording service verified · Connect',
-                                  'unsupported' =>
-                                    'Recording service unavailable',
-                                  _ =>
-                                    row['jwd'] == true ||
-                                            row['name_match'] == true
-                                        ? 'Ready for device verification'
-                                        : 'Unrecognized device · Check recording service',
-                                },
-                        ),
-                      ),
-                      enabled:
-                          !initiating &&
-                          !device.busy &&
-                          row['gatt_status'] != 'unsupported',
-                      onTap: () => command(
-                        row['gatt_status'] == 'verified'
-                            ? DeviceAction.connect
-                            : DeviceAction.probe,
-                        id: text(row['address']),
-                        name: text(row['name']),
-                      ),
-                    ),
-              ],
-            ],
-            if (device.receiving) ...[
-              const SizedBox(height: 20),
-              LinearProgressIndicator(
-                value: device.expectedBytes > 0
-                    ? (device.receivedBytes / device.expectedBytes).clamp(0, 1)
-                    : null,
-              ),
-              const SizedBox(height: 10),
-              const UiText(
-                'Receiving and verifying the complete recording. Originals stay on your recorder.',
-                style: TextStyle(color: muted),
-              ),
-              TextButton(
-                onPressed: () => command(DeviceAction.cancelTransfer),
-                child: const UiText('Pause transfer'),
-              ),
-            ],
-            const SizedBox(height: 24),
-            if (model.signedIn)
-              TextButton(
-                onPressed: () => startPhone(context, model),
-                child: const UiText('Record with phone'),
-              ),
-            const UiText(
-              'Reconnecting does not start a recording. If Bluetooth disconnects, check the recorder before starting another recording.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 12),
+                    )
+                  : null,
+              child: const UiText('Read firmware version'),
             ),
           ],
         ),
@@ -558,6 +719,7 @@ class _RecorderSheetState extends State<RecorderSheet> {
   String template = '@default';
   String? outputLanguage;
   bool optionsTouched = false;
+  bool returningToHome = false;
   @override
   void initState() {
     super.initState();
@@ -643,11 +805,25 @@ class _RecorderSheetState extends State<RecorderSheet> {
     animation: widget.model,
     builder: (context, _) {
       final c = widget.model.runtime!.capture;
+      if (c.source == 'device' &&
+          widget.model.syncingRecorder &&
+          !returningToHome &&
+          ModalRoute.isCurrentOf(context) == true) {
+        returningToHome = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (ModalRoute.isCurrentOf(context) == true) {
+            showRecorderHome(context, widget.model);
+          } else {
+            returningToHome = false;
+          }
+        });
+        return const SizedBox.shrink();
+      }
       final active =
           ['recording', 'paused'].contains(c.phase) &&
           (c.source != 'device' || !widget.model.runtime!.device.busy);
-      final finished =
-          !widget.model.capturing && !widget.model.runtime!.device.receiving;
+      final finished = !widget.model.capturing;
       final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
       return SizedBox(
         height:
@@ -750,18 +926,6 @@ class _RecorderSheetState extends State<RecorderSheet> {
                     }
                   },
                 ),
-              if (!keyboardOpen && widget.model.runtime!.device.receiving)
-                ProcessingProgress({
-                  'stage': 'syncing',
-                  'stage_status': 'running',
-                  'preserved': {'device_file': true},
-                  if (widget.model.runtime!.device.expectedBytes > 0)
-                    'percent':
-                        (widget.model.runtime!.device.receivedBytes *
-                                100 /
-                                widget.model.runtime!.device.expectedBytes)
-                            .floor(),
-                }),
               if (!keyboardOpen &&
                   finished &&
                   c.localId.isNotEmpty &&

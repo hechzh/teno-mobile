@@ -74,7 +74,11 @@ Future<void> openDevice(WidgetTester tester, JwdHost host) async {
   host.state.device.candidatesJson = jsonEncode(candidates);
   final model = personal.coreModel(host)..changed(host.state);
   await tester.pumpWidget(TenoApp(model: model, initialize: false));
-  await tester.tap(find.byTooltip('Start recording'));
+  await tester.tap(
+    find.byTooltip(
+      host.state.device.authorized ? 'My recorder' : 'Add recorder',
+    ),
+  );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 500));
@@ -247,8 +251,18 @@ void main() {
         host.state.device.authorized = true;
         host.state.device.status = 'Recorder connected';
         final model = personal.coreModel(host)..personalCore = personalCore;
-        await mountRecorder(tester, DevicePage(model));
-        await tapVisible(tester, find.text('Start recording'));
+        await tester.pumpWidget(TenoApp(model: model, initialize: false));
+        await tester.pumpAndSettle();
+        if (!personalCore) {
+          await tester.tap(find.byTooltip('Create'));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(
+          personalCore
+              ? find.byTooltip('Start recording')
+              : find.text('Start recording'),
+        );
+        await tester.pumpAndSettle();
         expect(host.calls, contains('device:start'));
         expect(find.text('Recording preferences'), findsNothing);
         expect(
@@ -257,7 +271,6 @@ void main() {
         );
         expect(host.state.session.cloudUpload, isTrue);
         await tester.pumpWidget(const SizedBox.shrink());
-        model.dispose();
       },
     );
   }
@@ -275,6 +288,56 @@ void main() {
     expect(host.calls, contains('device:sync'));
     expect(host.calls.where((call) => call.startsWith('configure')), isEmpty);
     expect(host.state.session.cloudUpload, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    model.dispose();
+  });
+  testWidgets('foreground only reconnects the saved recorder', (tester) async {
+    final host = JwdHost();
+    host.state.device.rememberedIdentifier = 'saved';
+    host.state.device.rememberedName = 'HQ-10_12345678901';
+    final model = personal.coreModel(host);
+    await tester.pumpWidget(TenoApp(model: model, initialize: false));
+    await tester.pumpAndSettle();
+    expect(
+      host.calls.where((call) => call == 'device:reconnectRemembered'),
+      hasLength(1),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(
+      host.calls.where((call) => call == 'device:reconnectRemembered'),
+      hasLength(2),
+    );
+    expect(host.calls, isNot(contains('prepare')));
+    expect(host.calls, isNot(contains('device:scan')));
+    expect(host.calls, isNot(contains('device:start')));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('only confirmation removes the locally saved pairing', (
+    tester,
+  ) async {
+    final host = JwdHost()..state = reviewState(connected: true);
+    host.state.device.rememberedIdentifier = 'saved';
+    host.state.device.name = 'HQ-10_12345678901';
+    host.state.device.firmwareVersion = '1.2.3';
+    final model = personal.coreModel(host);
+    await mountRecorder(tester, DevicePage(model));
+    expect(find.text('12345678901'), findsOneWidget);
+    expect(find.text('Device key backup'), findsNothing);
+    expect(find.text('Register in My recorders'), findsNothing);
+    await tapVisible(tester, find.text('Firmware update'));
+    expect(find.text('1.2.3'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Unpair recorder'));
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(host.calls, isNot(contains('device:unpair')));
+    await tapVisible(tester, find.text('Unpair recorder'));
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(host.calls, contains('device:unpair'));
     await tester.pumpWidget(const SizedBox.shrink());
     model.dispose();
   });
@@ -513,7 +576,7 @@ void main() {
           child: TenoApp(model: model, initialize: false),
         ),
       );
-      await tester.tap(find.byTooltip('Start recording'));
+      await tester.tap(find.byTooltip('Add recorder'));
       await tester.pumpAndSettle();
 
       final scanning = reviewState(sequence: 2);
@@ -566,17 +629,16 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       scanning.device.authorized = true;
-      scanning.device.name = 'HQ-10_P_TEST';
+      scanning.device.name = 'HQ-10_12345678901';
+      scanning.device.rememberedIdentifier = 'hq';
+      scanning.device.rememberedName = scanning.device.name;
+      scanning.device.firmwareVersion = '1.2.3';
       scanning.device.status = 'Recorder connected';
       scanning.device.candidatesJson = '[]';
       host.state = scanning;
-      host.commandOverrides['recorder_ownership'] = {'state': 'authorized'};
-      host.overrides['/api/v1/recorders'] = {'items': []};
-      host.overrides['/api/v1/recorders/operations/pending'] = {'items': []};
       model.changed(scanning);
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('My recorders'));
-      expect(find.text('Register in My recorders'), findsOneWidget);
+      expect(find.text('Serial number'), findsOneWidget);
       await capture('101-jwd-current-recorder');
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -593,7 +655,7 @@ void main() {
       host.state = recording;
       model.changed(recording);
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Return to recording'));
+      await tester.tap(find.byTooltip('Start recording'));
       await capture('93-jwd-post-recording');
       recording.capture.previewStatus =
           'Live audio format is unsupported or damaged. Import the complete recording after stopping.';
@@ -614,6 +676,21 @@ void main() {
         findsNothing,
       );
       await capture('96-jwd-legacy-text-hidden');
+      final syncing = reviewState(
+        sequence: 4,
+        phase: 'saving',
+        connected: true,
+        networkAvailable: false,
+      );
+      syncing.device.receiving = true;
+      syncing.device.syncStage = 'receiving';
+      syncing.device.receivedBytes = 62;
+      syncing.device.expectedBytes = 100;
+      model.changed(syncing);
+      await tester.pumpAndSettle();
+      await capture('102-jwd-home-sync');
+      expect(find.byType(RecorderSheet), findsNothing);
+      expect(find.text('62%'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       debugDisableShadows = true;
     });
