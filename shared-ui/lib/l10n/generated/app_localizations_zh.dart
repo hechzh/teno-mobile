@@ -3405,6 +3405,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recorderTransferInterrupted => '录音卡同步中断';
 
   @override
+  String get recorderCleanup => '正在清理卡内已保存的录音';
+
+  @override
+  String get recorderCleanupFailed => '部分录音未能从录音卡删除';
+
+  @override
   String get recorderRemoveBusy => '请先完成录音和同步，再解绑设备。';
 
   @override

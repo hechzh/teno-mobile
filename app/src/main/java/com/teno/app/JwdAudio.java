@@ -58,22 +58,35 @@ final class JwdAudio {
         h.putInt(16).putShort((short)1).putShort((short)1).putInt(16000).putInt(32000).putShort((short)2).putShort((short)16);
         h.put("data".getBytes(StandardCharsets.US_ASCII)).putInt((int)bytes);return h.array();
     }
-    static JSONObject importVerified(Store store,File raw,String address,String dir,String name,long seconds,JwdProtocol.VerifiedFile verified,Progress progress)throws Exception{
+    static JSONObject importVerified(Store store,File raw,String owner,String address,String dir,String name,long seconds,JwdProtocol.VerifiedFile verified,Progress progress)throws Exception{
         String crc=verified.crc32(),format=format(raw);
         String id=UUID.nameUUIDFromBytes((address+"\n"+dir+"\n"+name+"\n"+crc).getBytes(StandardCharsets.UTF_8)).toString();
-        File metadata=new File(store.folder(),id+".json");
-        if(metadata.isFile()){JSONObject old=store.draft(id);if(new File(old.getString("path")).isFile())return old;}
+        File folder=raw.getParentFile();
+        File metadata=new File(folder,id+".json");
+        if(metadata.isFile()){
+            JSONObject old=new JSONObject(new String(Files.readAllBytes(metadata.toPath()),StandardCharsets.UTF_8));
+            String digest=old.optString("jwd_source_sha256");
+            if(!digest.isEmpty()&&!digest.equals(verified.sha256()))throw new IOException("The recorder file differs from the saved recording");
+            if(new File(old.getString("path")).isFile())return old;
+        }
         JSONObject draft=store.newDraft("JWD "+name,format.equals("opus80")?".wav":format);
-        File target=new File(store.folder(),id+(format.equals("opus80")?".wav":format));
-        draft.put("id",id).put("path",target.getAbsolutePath());
+        File target=new File(folder,id+(format.equals("opus80")?".wav":format));
+        draft.put("id",id).put("path",target.getAbsolutePath()).put("scope",owner);
         try{
-            if(format.equals("opus80"))decode(raw,target,progress);else Files.copy(raw.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);
+            if(format.equals("opus80"))decode(raw,target,progress);
+            else{
+                Files.copy(raw.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);
+                try(java.nio.channels.FileChannel file=java.nio.channels.FileChannel.open(target.toPath(),StandardOpenOption.WRITE)){
+                    file.force(true);
+                }
+            }
             MediaMetadataRetriever reader=new MediaMetadataRetriever();long duration;
             try{reader.setDataSource(target.getAbsolutePath());duration=Long.parseLong(reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));}finally{reader.release();}
             if(duration<=0)throw new IOException("Invalid recorder audio duration");
             if(seconds>0&&Math.abs(duration-seconds*1000)>Math.max(3000,seconds*50))throw new IOException("Audio duration does not match the device file. The original file was kept.");
             draft.put("source","jwd_ble").put("jwd_device",address).put("jwd_directory",dir).put("jwd_file",name).put("jwd_crc32",crc).put("jwd_verification",verified.verification()).put("duration_ms",duration).put("source_bytes",raw.length());
-            store.save(draft);return draft;
+            draft.put("jwd_source_sha256",verified.sha256()).put("jwd_saved_bytes",target.length());
+            Store.save(folder,draft);return draft;
         }catch(Exception e){target.delete();throw e;}
     }
 }

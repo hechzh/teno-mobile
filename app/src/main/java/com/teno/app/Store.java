@@ -92,9 +92,11 @@ public final class Store {
         String encoded=value.isEmpty()?"":Base64.encodeToString(c.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(c.doFinal(value.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
         if(!prefs.edit().putString(name,encoded).commit())throw new IOException("Could not save recorder authorization.");
     }
-    private String deviceRecordKey(String address,String dir,String name,long seconds){return "jwd.synced."+scope()+"."+address+"."+dir+"."+name+"."+seconds;}
-    public boolean deviceRecordSynced(String address,String dir,String name,long seconds){return prefs.contains(deviceRecordKey(address,dir,name,seconds));}
-    public void deviceRecordSynced(String address,String dir,String name,long seconds,String id){prefs.edit().putString(deviceRecordKey(address,dir,name,seconds),id).commit();}
+    private static String deviceRecordKey(String owner,String address,String dir,String name,long seconds){return "jwd.synced."+owner+"."+address+"."+dir+"."+name+"."+seconds;}
+    public boolean deviceRecordSynced(String address,String dir,String name,long seconds){return prefs.contains(deviceRecordKey(scope(),address,dir,name,seconds));}
+    public boolean deviceRecordSynced(String owner,String address,String dir,String name,long seconds,String id){
+        return prefs.edit().putString(deviceRecordKey(owner,address,dir,name,seconds),id).commit();
+    }
     public String pendingDeviceRecord(String address){return prefs.getString("jwd.pending."+scope()+"."+address,"");}
     public void pendingDeviceRecord(String address,String name){prefs.edit().putString("jwd.pending."+scope()+"."+address,name).commit();}
     public boolean nativePreferencesSet(){return prefs.getBoolean("native_prefs_0_3_"+scope(),false);}

@@ -6770,6 +6770,18 @@ abstract class AppLocalizations {
   /// **'Recorder sync interrupted'**
   String get recorderTransferInterrupted;
 
+  /// No description provided for @recorderCleanup.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing saved recording from recorder'**
+  String get recorderCleanup;
+
+  /// No description provided for @recorderCleanupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove some recorder files'**
+  String get recorderCleanupFailed;
+
   /// No description provided for @recorderRemoveBusy.
   ///
   /// In en, this message translates to:

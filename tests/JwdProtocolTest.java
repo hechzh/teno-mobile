@@ -22,6 +22,11 @@ public final class JwdProtocolTest {
             check(!JwdProtocol.candidateName(null),"unnamed_device_not_name_matched");
             Set<String> keys=new HashSet<>();for(int i=0;i<1000;i++){String key=JwdProtocol.newKey();if(!JwdProtocol.validKey(key))throw new AssertionError("invalid key");keys.add(key);}check(keys.size()==1000,"unique_device_keys");
             rejects(()->JwdProtocol.part("../../file"),"path_traversal_rejected");rejects(()->JwdProtocol.part("file&STA"),"command_injection_rejected");
+            check(JwdProtocol.deleteFile("20261130","20261130201728.opus").equals("APP&D&20261130&20261130201728.opus"),"cleanup_targets_exact_recorder_file");
+            rejects(()->JwdProtocol.deleteFile("20261130","file&ALL"),"cleanup_rejects_command_injection");
+            check(JwdProtocol.deleteResult("MCU&D&OK")==1,"cleanup_acknowledged");
+            check(JwdProtocol.deleteResult("MCU&D&ERR")==-1,"cleanup_rejected");
+            check(JwdProtocol.deleteResult("MCU&D&OK&extra")==0&&JwdProtocol.deleteResult("MCU&DIRS")==0,"unrelated_replies_do_not_acknowledge_cleanup");
             check(JwdProtocol.replies("MCU&RT&0\0".getBytes(StandardCharsets.US_ASCII))[0].equals("MCU&RT&0"),"idle_record_reply");
             check(JwdProtocol.replies("MCU&SK&OKMCU&BAT&90".getBytes(StandardCharsets.US_ASCII)).length==2,"coalesced_replies");
             File valid=dir.resolve("valid.raw").toFile();

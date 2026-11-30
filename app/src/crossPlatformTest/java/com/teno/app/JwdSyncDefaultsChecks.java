@@ -24,6 +24,9 @@ final class JwdSyncDefaultsChecks {
     private String filename="first-default.wav";
     private byte[] audio;
     private int downloads;
+    private int cleanups;
+    private boolean badChecksum, durableAtCleanup;
+    private String cleanupReply="MCU&D&OK";
     private interface Work {void run()throws Exception;}
     JwdSyncDefaultsChecks(RuntimeInstrumentation test){this.test=test;context=test.getTargetContext();store=new Store(context);}
     static Object get(Object target,String name)throws Exception{Field f=target.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(target);}
@@ -43,7 +46,18 @@ final class JwdSyncDefaultsChecks {
             else if(command.startsWith("APP&LIST&")){reply("MCU&F&fixture&"+filename+"&2");reply("MCU&LIST&1");}
             else if(command.startsWith("APP&U&")){
                 downloads++;reply("MCU&U&"+audio.length);service.audio(audio);
-                CRC32 crc=new CRC32();crc.update(audio);reply("MCU&OFF&"+String.format(Locale.ROOT,"%08X",crc.getValue()));
+                CRC32 crc=new CRC32();crc.update(audio);reply("MCU&OFF&"+(badChecksum?"00000000":String.format(Locale.ROOT,"%08X",crc.getValue())));
+            }else if(command.startsWith("APP&D&fixture&")){
+                cleanups++;
+                durableAtCleanup=false;
+                JSONArray drafts=store.drafts();
+                for(int i=0;i<drafts.length();i++){
+                    JSONObject draft=drafts.optJSONObject(i);
+                    if(draft!=null&&command.equals("APP&D&fixture&"+draft.optString("jwd_file"))){
+                        durableAtCleanup=new File(draft.optString("path")).length()==audio.length;
+                    }
+                }
+                if(!cleanupReply.isEmpty())reply(cleanupReply);
             }
         },20);
     }
@@ -77,14 +91,25 @@ final class JwdSyncDefaultsChecks {
             test.check(downloads==1&&sent.contains("APP&LIST_DIRS"),"hardware_stop_auto_syncs_without_opening_settings");
             test.check(first.optBoolean("upload_requested")&&first.optBoolean("upload_automatic"),"verified_first_recording_is_automatically_queued_for_upload");
             test.check(first.optString("jwd_verification").equals("crc32_verified")&&Arrays.equals(Files.readAllBytes(new File(first.getString("path")).toPath()),audio),"complete_audio_and_checksum_are_kept_before_upload");
+            test.check(cleanups==1&&durableAtCleanup&&sent.contains("APP&D&fixture&"+filename),"cleanup_targets_verified_saved_file");
             test.check(!store.recordingOptionsSet(),"automatic_sync_does_not_fabricate_preference_confirmation");
-            action("sync");Thread.sleep(500);test.check(downloads==1&&store.drafts().length()==1,"manual_repeat_does_not_duplicate_saved_file_or_upload");
-            filename="manual-default.wav";action("sync");JSONObject manual=waitSaved(filename);
+            action("sync");Thread.sleep(500);test.check(downloads==1&&cleanups==1&&store.drafts().length()==1,"local_receipt_skips_legacy_card_copy_without_deleting_it");
+            filename="manual-default.wav";cleanupReply="MCU&D&ERR";action("sync");JSONObject manual=waitSaved(filename);
             test.check(manual.optBoolean("upload_requested"),"manual_sync_also_uses_default_auto_upload_without_setup");
+            test.check(cleanups==2&&new JSONObject(JwdService.snapshot).optBoolean("cleanup_failed")&&new File(manual.optString("path")).isFile(),
+                "cleanup_rejection_keeps_local_recording");
             // An explicit cloud opt-out must not prevent recorder-to-phone synchronization.
             prefs.edit().putBoolean("auto_upload."+store.scope(),false).remove("recording_options."+store.scope()).commit();
-            filename="cloud-disabled.wav";onService(()->{reply("MCU&AUTO&STA&"+filename);reply("MCU&AUTO&STO");});JSONObject local=waitSaved(filename);
+            filename="cloud-disabled.wav";cleanupReply="";onService(()->{reply("MCU&AUTO&STA&"+filename);reply("MCU&AUTO&STO");});JSONObject local=waitSaved(filename);
             test.check(!local.optBoolean("upload_requested")&&new File(local.getString("path")).isFile(),"cloud_off_still_saves_recorder_file_on_phone");
+            test.check(cleanups==3&&durableAtCleanup&&new JSONObject(JwdService.snapshot).optBoolean("cleanup_failed"),
+                "offline_save_attempts_cleanup_and_timeout_keeps_local_recording");
+            onService(()->reply("MCU&D&OK"));
+            filename="after-delete-timeout.wav";action("sync");waitSaved(filename);
+            test.check(cleanups==3&&new JSONObject(JwdService.snapshot).optBoolean("cleanup_failed"),"delete_timeout_fences_late_reply_on_same_link");
+            filename="failed-checksum.wav";badChecksum=true;action("sync");
+            test.until(()->!new JSONObject(JwdService.snapshot).optBoolean("authorized"));
+            test.check(cleanups==3&&!store.deviceRecordSynced(address,"fixture",filename,2),"checksum_failure_does_not_delete_or_mark_card_file");
             test.check(!store.autoUpload()&&!store.recordingOptionsSet(),"explicit_cloud_off_is_not_changed_by_sync");
             int count=sent.size();JwdService.accountClosing=true;JwdService.sessionEpoch.incrementAndGet();
             onService(()->{Method m=JwdService.class.getDeclaredMethod("startSync");m.setAccessible(true);m.invoke(service);});

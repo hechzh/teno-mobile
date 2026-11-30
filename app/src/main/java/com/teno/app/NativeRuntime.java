@@ -135,7 +135,8 @@ final class NativeRuntime implements RuntimeHost {
                 .setRememberedIdentifier(store.recorderAddress()).setRememberedName(store.recorderName())
                 .setFirmwareVersion(d.optBoolean("authorized")?d.optString("firmware"):"")
                 .setSyncStage(d.optBoolean("converting")?"verifying":d.optBoolean("receiving")?"receiving":
-                    d.optBoolean("syncing")?"preparing":d.optString("sync_error").isEmpty()?"":"failed").build())
+                    d.optString("pending").equals("delete")?"cleaning":d.optBoolean("syncing")?"preparing":
+                    !d.optString("sync_error").isEmpty()?"failed":d.optBoolean("cleanup_failed")?"cleanup_failed":"").build())
             .setPlayback(media.state()).setDraftsJson(drafts.toString()).setUploadStatus(TransferService.message==null?"":TransferService.message)
             .setOpenRoute(route).setNetworkAvailable(networkAvailable).build();
     }

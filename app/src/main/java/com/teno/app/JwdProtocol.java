@@ -33,6 +33,14 @@ public final class JwdProtocol {
         if(s==null||!s.matches("[A-Za-z0-9_.-]{1,100}")||s.equals(".")||s.equals(".."))throw new IOException("Invalid device filename");
         return s;
     }
+    public static String deleteFile(String directory,String name)throws IOException{
+        return "APP&D&"+part(directory)+"&"+part(name);
+    }
+    public static int deleteResult(String reply){
+        if("MCU&D&OK".equals(reply))return 1;
+        if("MCU&D&ERR".equals(reply))return -1;
+        return 0;
+    }
     public static byte[] encode(String command)throws IOException{
         if(!command.startsWith("APP&")||!command.matches("[A-Za-z0-9&_.-]+")||command.length()>240)throw new IOException("Invalid device command");
         return command.getBytes(StandardCharsets.US_ASCII);
