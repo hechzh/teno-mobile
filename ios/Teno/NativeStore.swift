@@ -186,6 +186,17 @@ final class KeyVault {
         }
         return try jsonObject(Data(contentsOf: directory(owner).appendingPathComponent(id + ".json")))
     }
+    private func recorderSyncKey(_ device: String, _ entry: JSONObject, owner: String) -> String {
+        let seconds = (entry["duration"] as? Int) ?? 0
+        return "recorder.synced." + owner + "/" + device + "/" + string(entry["dir"])
+            + "/" + string(entry["name"]) + "/" + String(seconds)
+    }
+    func hasRecorderSync(_ device: String, _ entry: JSONObject, owner: String) -> Bool {
+        preferences.string(forKey: recorderSyncKey(device, entry, owner: owner)) != nil
+    }
+    func recordRecorderSync(_ device: String, _ entry: JSONObject, id: String, owner: String) {
+        preferences.set(id, forKey: recorderSyncKey(device, entry, owner: owner))
+    }
     func save(_ draft: JSONObject, owner: String? = nil) throws {
         let account = owner ?? scope
         guard string(draft["scope"]) == account else { throw RuntimeFailure("ACCOUNT_CHANGED", "The recording belongs to another account.") }

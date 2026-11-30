@@ -300,13 +300,21 @@ void main() {
       expect(title, findsNothing);
       host.state = reviewState(sequence: 2, networkAvailable: false)
         ..draftsJson = jsonEncode([draft]);
+      host.state.device.syncStage = 'cleaning';
       model.changed(host.state);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 350));
 
       expect(title, findsOneWidget);
       expect(find.text('已保存在本机'), findsOneWidget);
       expect(find.text('网络不可用'), findsOneWidget);
+      expect(find.text('正在清理卡内已保存的录音'), findsOneWidget);
       expect(host.requests, isEmpty);
+      await screenshot(tester, boundary, 'recorder-cleanup-home');
+      host.state.device.syncStage = 'cleanup_failed';
+      model.changed(host.state);
+      await tester.pumpAndSettle();
+      expect(find.text('部分录音未能从录音卡删除'), findsOneWidget);
+      expect(title, findsOneWidget);
       await tester.tap(title);
       await tester.pumpAndSettle();
       expect(find.byType(PersonalLocalPage), findsNothing);

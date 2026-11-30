@@ -113,13 +113,16 @@ class RecorderTransferStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final device = model.runtime!.device;
-    if (device.syncStage == 'failed') {
+    final cleanupFailed = device.syncStage == 'cleanup_failed';
+    if (device.syncStage == 'failed' || cleanupFailed) {
       return Card(
         elevation: 0,
         margin: const EdgeInsets.only(bottom: 12),
         child: MenuRow(
           Icons.sync_problem,
-          'Recorder sync interrupted',
+          cleanupFailed
+              ? 'Could not remove some recorder files'
+              : 'Recorder sync interrupted',
           () => push(context, DevicePage(model)),
         ),
       );
@@ -130,7 +133,9 @@ class RecorderTransferStatus extends StatelessWidget {
     final progress = receiving && device.expectedBytes > 0
         ? (device.receivedBytes / device.expectedBytes).clamp(0.0, .99)
         : null;
-    final title = verifying
+    final title = device.syncStage == 'cleaning'
+        ? 'Removing saved recording from recorder'
+        : verifying
         ? 'Verifying complete recording'
         : receiving
         ? 'Syncing from recorder'
@@ -560,7 +565,9 @@ class _DevicePageState extends State<DevicePage> {
       final canTransfer = device.authorized && !busy && !model.capturing;
       final status = deviceError.isNotEmpty
           ? statusText(context, deviceError)
-          : device.authorized && !busy && device.syncStage != 'failed'
+          : device.authorized &&
+                !busy &&
+                !const ['failed', 'cleanup_failed'].contains(device.syncStage)
           ? ui(context, 'Recorder connected')
           : statusText(context, device.status);
       return PageFrame(

@@ -1265,6 +1265,8 @@
   "recorderRemoved": "Recorder removed",
   "recorderVerifying": "Verifying complete recording",
   "recorderTransferInterrupted": "Recorder sync interrupted",
+  "recorderCleanup": "Removing saved recording from recorder",
+  "recorderCleanupFailed": "Could not remove some recorder files",
   "recorderRemoveBusy": "Finish recording and syncing before removing this recorder.",
   "recorderRemoveError": "Could not remove the recorder. Try again."
 }

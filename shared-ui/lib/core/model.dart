@@ -148,6 +148,7 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
           'preparing',
           'receiving',
           'verifying',
+          'cleaning',
         ].contains(device?.syncStage) ||
         (runtime?.capture.source == 'device' &&
             runtime?.capture.phase == 'saving');

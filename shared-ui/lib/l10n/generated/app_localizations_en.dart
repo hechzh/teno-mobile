@@ -3680,6 +3680,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recorderTransferInterrupted => 'Recorder sync interrupted';
 
   @override
+  String get recorderCleanup => 'Removing saved recording from recorder';
+
+  @override
+  String get recorderCleanupFailed => 'Could not remove some recorder files';
+
+  @override
   String get recorderRemoveBusy =>
       'Finish recording and syncing before removing this recorder.';
 

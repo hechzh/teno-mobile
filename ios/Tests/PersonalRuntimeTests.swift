@@ -16,6 +16,20 @@ private final class FixtureProtocol: URLProtocol {
 }
 
 final class PersonalRuntimeTests: XCTestCase {
+    @MainActor func testRecorderSyncReceiptMatchesAccountDeviceAndCompleteListEntry() throws {
+        let (store,_) = try fixture()
+        let entry: JSONObject = ["dir":"20261130","name":"20261130201728.opus","duration":5]
+        XCTAssertFalse(store.hasRecorderSync("card-a",entry,owner:"first"))
+        store.recordRecorderSync("card-a",entry,id:"saved-draft",owner:"first")
+        XCTAssertTrue(store.hasRecorderSync("card-a",entry,owner:"first"))
+        XCTAssertFalse(store.hasRecorderSync("card-a",entry,owner:"second"))
+        XCTAssertFalse(store.hasRecorderSync("card-b",entry,owner:"first"))
+        for (field, value) in [("dir","20261201"),("name","different.opus"),("duration",6)] as [(String,Any)] {
+            var changed = entry
+            changed[field] = value
+            XCTAssertFalse(store.hasRecorderSync("card-a",changed,owner:"first"))
+        }
+    }
     @MainActor func testProcessingLanguageFreezeRestartAndNextFile() throws {
         let (store,_) = try fixture(); store.identity("processing-082","fixture")
         store.preferences.set("zh",forKey:"interface_locale")

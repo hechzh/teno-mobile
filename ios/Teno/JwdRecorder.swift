@@ -52,6 +52,9 @@ import JwdVtrSDK
     private var transferGeneration = 0
     private var verifyingTransfer = false
     private var syncFailed = false
+    private var deletingFile: String?
+    private var cleanupFailed = false, cleanupBlocked = false
+    private let cleanupFailureStatus = "Could not remove some recorder files"
     private var expected: Int64 = 0, received: Int64 = 0
     private var transferCRC: UInt32 = 0
     private var transferHash = SHA256()
@@ -124,7 +127,7 @@ import JwdVtrSDK
             } else {
                 deadline?.cancel(); commands.removeAll(); connectionGeneration += 1; commandTask?.cancel(); commandTask = nil; busy = false; authorized = false
             }
-            battery = "Not received"; firmwareVersion = ""; syncFailed = false
+            battery = "Not received"; firmwareVersion = ""; syncFailed = false; cleanupFailed = false
             if unpair {
                 store.removeLocalRecorder()
                 identifier = ""; self.name = ""; phase = "idle"; status = "Recorder removed"
@@ -172,7 +175,7 @@ import JwdVtrSDK
             disconnectReason = ""
             ownership.connectionAttempt(); central.stopScan(); peripheral = device; identifier = selected
             self.name = reconnectRemembered ? store.recorderName : name.isEmpty ? device.name ?? "Recorder" : name
-            battery = "Not received"; firmwareVersion = ""; syncFailed = false
+            battery = "Not received"; firmwareVersion = ""; syncFailed = false; cleanupFailed = false
             probeOnly = action == .probe; busy = true; authorized = false; status = "Checking recorder service"
             central.connect(device); timeout("Connection timed out. Check your recorder and try again.", disconnect: true); return
         }
@@ -222,10 +225,11 @@ import JwdVtrSDK
         ownership.cancel(); ownershipReconnectPending = false; ownershipSeeking = false
         requestGeneration += 1; connectionGeneration += 1
         cancelAutomatic(); central?.stopScan(); deadline?.cancel(); identityRead?.cancel()
+        discardTransfer(); transferQueue.removeAll(); phase = "idle"
         commands.removeAll(); commandTask?.cancel(); commandTask = nil
         if let device = peripheral { central?.cancelPeripheralConnection(device) }
         peripheral = nil; authorized = false; busy = false; waiting = ""
-        autoReconnectPaused = false; battery = "Not received"; firmwareVersion = ""; syncFailed = false
+        autoReconnectPaused = false; battery = "Not received"; firmwareVersion = ""; syncFailed = false; cleanupFailed = false
         discovered.removeAll(); candidates.removeAll(); disconnectReason = ""; explicitlySelectedHardware = ""; restoreCode = nil
         status = "Sign in to connect your recorder."
     }
@@ -407,6 +411,7 @@ import JwdVtrSDK
         else if !disconnectReason.isEmpty { status = disconnectReason }
         else if !probeOnly { status = "Recorder disconnected" }
         discardTransfer()
+        cleanupBlocked = false
         ownershipListing = false; ownershipReading = false
         if ownershipSeeking {
             ownershipSeeking = false; startOwnershipScan()
@@ -597,7 +602,11 @@ import JwdVtrSDK
         guard authorized, connected else { return }
         let value = state.rawValue
         if waiting == "registration_identity", Self.isStoppedReply(value,fileName:fileName,seconds:currentTime) { return }
-        if value < 0 { deadline?.cancel(); waiting = ""; busy = false; phase = "interrupted"; status = "The recorder reported an error. Check storage and the physical recorder."; return }
+        if value < 0 {
+            if phase == "saving" { discardTransfer(); transferQueue.removeAll() }
+            deadline?.cancel(); waiting = ""; busy = false; phase = "interrupted"
+            status = "The recorder reported an error. Check storage and the physical recorder."; return
+        }
         recordStateKnown = true
         if Self.isStoppedReply(value,fileName:fileName,seconds:currentTime) {
             if ownershipListing, waiting == "ownership_state" { startOwnershipListing(); return }
@@ -608,6 +617,7 @@ import JwdVtrSDK
             if shouldSync, store.state().signedIn { scheduleSync() } else { recordName = "" }
         } else {
             if ownership.running { ownership.fail("Stop recording before changing recorder ownership."); return }
+            if phase == "saving" { discardTransfer(); transferQueue.removeAll() }
             if waiting == "start", let fileName, !fileName.isEmpty {
                 let elapsed = Double(currentTime)
                 let timestamp = (0...15).contains(elapsed) ? Date().addingTimeInterval(-elapsed) : nil
@@ -630,17 +640,20 @@ import JwdVtrSDK
             accumulated = elapsed; phase = "idle"; recordStarted = nil; self.status = "Recorder connected"
             if shouldSync, store.state().signedIn { scheduleSync() } else { recordName = "" }
         } else if status == 1 {
+            if phase == "saving" { discardTransfer(); transferQueue.removeAll(); phase = "idle" }
             waiting = "state"; busy = true; send { self.sdk.getRecordInfo() }
             timeout("Recorder status did not arrive. Wake the recorder and reconnect.",disconnect:true)
         }
     }
     func onRecordPaused() {
         guard authorized, connected else { return }
+        if phase == "saving" { discardTransfer(); transferQueue.removeAll() }
         accumulated = elapsed; recordStarted = nil; phase = "paused"; waiting = ""; busy = false
         deadline?.cancel(); status = "Recorder paused"
     }
     func onRecordResumed() {
         guard authorized, connected else { return }
+        if phase == "saving" { discardTransfer(); transferQueue.removeAll() }
         recordStarted = ProcessInfo.processInfo.systemUptime; phase = "recording"; waiting = ""; busy = false
         deadline?.cancel(); status = "Recording on your recorder"
     }
@@ -662,7 +675,7 @@ import JwdVtrSDK
     }
     private func beginSync(folder: String = "") {
         guard !ownership.blocked else { return }
-        syncFailed = false
+        syncFailed = false; cleanupFailed = false
         syncFolder = folder
         phase = "saving"; busy = true; directories = []; files = []; transferQueue = []
         status = "Reading recorder files"; send { self.sdk.getFileDirs() }; timeout("The recorder file list did not arrive.")
@@ -676,7 +689,7 @@ import JwdVtrSDK
     private func listNext() {
         if !directories.isEmpty { let dir = directories.removeFirst(); listingDirectory = dir; send { self.sdk.getDirFiles(dir) }; timeout("The recorder file list did not arrive."); return }
         if ownershipListing { ownershipListing = false; ownershipReading = true; transferQueue = files; nextTransfer(); return }
-        transferQueue = files
+        transferQueue = files.filter { !store.hasRecorderSync(identifier, $0, owner: store.scope) }
         nextTransfer()
     }
     func onDirFiles(_ list: [JWDFileInfo], dir: String, total: Int32) {
@@ -690,7 +703,8 @@ import JwdVtrSDK
         guard authorized, store.state().signedIn else { busy = false; phase = "idle"; return }
         if transferQueue.isEmpty {
             if ownershipReading { ownershipReading = false; do { try ownership.inventory(ownershipEntries) } catch { ownership.fail(error.localizedDescription) }; return }
-            busy = false; receiving = false; phase = "idle"; recordName = ""; status = "Recordings saved on this phone"; return
+            busy = false; receiving = false; phase = "idle"; recordName = ""
+            status = cleanupFailed ? cleanupFailureStatus : "Recordings saved on this phone"; return
         }
         transferGeneration += 1
         transfer = transferQueue.removeFirst(); transferOwner = store.scope; expected = 0; received = 0; receiving = true; busy = true
@@ -747,7 +761,7 @@ import JwdVtrSDK
         catch { transferError(error.localizedDescription); return }
         let digest = transferHash.finalize().map { String(format:"%02x",$0) }.joined()
         let owner = transferOwner, deviceId = identifier, note = store.notes("jwd:" + identifier + "|" + string(entry["name"]))
-        let destination = syncFolder
+        let destination = syncFolder, sourceBytes = expected
         let generation = transferGeneration
         verifyingTransfer = true
         status = "Verifying complete recording"
@@ -761,22 +775,61 @@ import JwdVtrSDK
                 let signature = deviceId + "|" + string(entry["dir"]) + "|" + string(entry["name"]) + "|" + crc
                 let stableId = "jwd-" + SHA256.hash(data:Data(signature.utf8)).map { String(format:"%02x",$0) }.joined()
                 guard owner == store.scope else { throw RuntimeFailure("ACCOUNT_CHANGED","Sign in to the original account to sync.") }
-                if (try? store.draft(stableId)) == nil {
-                    let header = try FileHandle(forReadingFrom:input); let first = try header.read(upToCount:12) ?? Data(); try header.close()
-                    let isWave = first.starts(with:Data("RIFF".utf8)), isMp3 = first.starts(with:Data("ID3".utf8)) || (first.count > 1 && first[0] == 0xFF && first[1] & 0xE0 == 0xE0)
-                    var draft = try store.newDraft(string(entry["name"]),ext:isMp3 ? "mp3" : "wav",id:stableId)
+                let header = try FileHandle(forReadingFrom:input)
+                let first = try header.read(upToCount:12) ?? Data()
+                try header.close()
+                let isWave = first.starts(with:Data("RIFF".utf8))
+                let isMp3 = first.starts(with:Data("ID3".utf8)) || (first.count > 1 && first[0] == 0xFF && first[1] & 0xE0 == 0xE0)
+                let ext = isMp3 ? "mp3" : "wav"
+                let previous = try? store.draft(stableId, owner:owner)
+                var draft = try previous ?? store.newDraft(string(entry["name"]), ext:ext, id:stableId)
+                let folder = try store.directory(owner)
+                let output = folder.appendingPathComponent(stableId + "." + ext)
+                guard output.path == string(draft["path"]), string(draft["scope"]) == owner else {
+                    throw RuntimeFailure("INVALID_RECORDING","Could not verify the saved recording.")
+                }
+                let length = isWave || isMp3 ? sourceBytes : 44 + sourceBytes / 80 * 640
+                let storedDigest = string(draft["jwd_source_sha256"])
+                guard storedDigest.isEmpty || storedDigest == digest else {
+                    throw RuntimeFailure("INVALID_AUDIO","The recorder file differs from the saved recording.")
+                }
+                let reuse = storedDigest == digest &&
+                    (try? output.resourceValues(forKeys:[.fileSizeKey]).fileSize).map { Int64($0) } == length
+                let staged = reuse ? output : folder.appendingPathComponent(UUID().uuidString + "." + ext)
+                defer { if !reuse { try? FileManager.default.removeItem(at:staged) } }
+                if !reuse {
+                    if isWave || isMp3 { try FileManager.default.copyItem(at:input,to:staged) }
+                    else { try await Task.detached(priority:.userInitiated) { try StrictAudio.decodeOpus(input,output:staged) }.value }
+                }
+                guard generation == transferGeneration, owner == store.scope else { return }
+                let duration = try await AVURLAsset(url:staged).load(.duration).seconds
+                guard generation == transferGeneration, owner == store.scope else { return }
+                let size = try staged.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                guard duration.isFinite, duration > 0, Int64(size) == length else {
+                    throw RuntimeFailure("INVALID_AUDIO","Could not verify the saved recording.")
+                }
+                // Keep changes made by the upload worker while the local audio was being verified.
+                if previous != nil {
+                    draft = try store.draft(stableId, owner:owner)
+                    guard output.path == string(draft["path"]) else {
+                        throw RuntimeFailure("INVALID_RECORDING","Could not verify the saved recording.")
+                    }
+                }
+                let local = try FileHandle(forUpdating:staged)
+                defer { try? local.close() }
+                try local.synchronize()
+                if !reuse {
+                    let manager = FileManager.default
+                    if manager.fileExists(atPath:output.path) {
+                        _ = try manager.replaceItemAt(output, withItemAt:staged, options:.usingNewMetadataOnly)
+                    } else {
+                        try manager.moveItem(at:staged, to:output)
+                    }
+                }
+                if previous == nil {
                     let capture = store.recorderStart(deviceId,string(entry["name"]))
                     draft["folder_id"] = capture["folder_id"] ?? destination
                     if let started = capture["recorded_at"] { draft["recorded_at"] = started }
-                    let output = URL(fileURLWithPath:string(draft["path"]))
-                    if isWave || isMp3 { try FileManager.default.copyItem(at:input,to:output) }
-                    else { try await Task.detached(priority:.userInitiated) { try StrictAudio.decodeOpus(input,output:output) }.value }
-                    guard generation == transferGeneration, owner == store.scope else { try? FileManager.default.removeItem(at:output); return }
-                    let duration = try await AVURLAsset(url:output).load(.duration).seconds
-                    guard generation == transferGeneration, owner == store.scope else { try? FileManager.default.removeItem(at:output); return }
-                    guard duration.isFinite, duration > 0 else {
-                        try? FileManager.default.removeItem(at:output); throw RuntimeFailure("INVALID_AUDIO","Invalid recorder audio duration.")
-                    }
                     draft["duration_ms"] = Int64(duration * 1000); draft["notes"] = note
                     draft["template_id"] = store.preferences.string(forKey:"note.template." + store.scope + ".jwd:" + deviceId + "|" + string(entry["name"])) ?? "@default"
                     try store.generationOptions(&draft,from:store.recorderOptions("jwd:" + deviceId + "|" + string(entry["name"])))
@@ -786,12 +839,50 @@ import JwdVtrSDK
                         draft["upload_client_id"] = "jwd-" + SHA256.hash(data:Data(identity.utf8)).map { String(format:"%02x",$0) }.joined()
                     }
                     draft["validation"] = (crc32 ?? "").isEmpty ? "length + end marker (firmware supplied no CRC)" : "length + end marker + CRC32"
-                    try store.save(draft); saved(stableId)
                 }
+                draft["jwd_source_sha256"] = digest
+                try store.save(draft, owner:owner)
+                store.recordRecorderSync(deviceId,entry,id:stableId,owner:owner)
+                if previous == nil { saved(stableId) }
                 store.clearRecorderStart(deviceId,string(entry["name"]))
-                lastDraft = stableId; discardTransfer(); nextTransfer()
+                lastDraft = stableId; discardTransfer()
+                removeSavedFile(entry, owner:owner, audio:output, id:stableId, length:length)
             } catch { if generation == transferGeneration { transferError(error.localizedDescription) } }
         }
+    }
+    private func removeSavedFile(_ entry: JSONObject, owner: String, audio: URL, id: String, length: Int64) {
+        guard phase == "saving", connected, authorized, store.scope == owner else { return }
+        guard !cleanupBlocked else { cleanupFailed = true; nextTransfer(); return }
+        let file = string(entry["name"]), directory = string(entry["dir"])
+        let link = connectionGeneration
+        deletingFile = file
+        status = "Removing saved recording from recorder"
+        send {
+            guard self.deletingFile == file, self.connectionGeneration == link,
+                  self.connected, self.authorized, self.store.scope == owner else { return }
+            guard (try? self.store.draft(id, owner:owner)) != nil,
+                  Int64((try? audio.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0) == length else {
+                self.finishCleanup(removed:false); return
+            }
+            self.deadline?.cancel()
+            self.deadline = Task {
+                try? await Task.sleep(nanoseconds:10_000_000_000)
+                guard !Task.isCancelled, self.connectionGeneration == link, self.store.scope == owner else { return }
+                // The firmware reply has no filename. Do not send another deletion on this link.
+                self.cleanupBlocked = true
+                self.finishCleanup(removed:false)
+            }
+            self.sdk.deleteFile(directory,fileName:file)
+        }
+    }
+    func onDeletedFile(_ code: Int32, fileName: String) {
+        guard connected, authorized, deletingFile == fileName, phase == "saving" else { return }
+        finishCleanup(removed:code == 1)
+    }
+    private func finishCleanup(removed: Bool) {
+        deadline?.cancel(); deletingFile = nil
+        if !removed { cleanupFailed = true }
+        nextTransfer()
     }
     private func transferError(_ message: String) {
         if !ownership.running && (phase == "saving" || receiving) { syncFailed = true }
@@ -801,6 +892,7 @@ import JwdVtrSDK
     }
     private func discardTransfer() {
         transferGeneration += 1
+        if deletingFile != nil { deletingFile = nil; cleanupBlocked = true; cleanupFailed = true }
         deadline?.cancel(); try? transferHandle?.close(); transferHandle = nil
         if let transferFile { try? FileManager.default.removeItem(at:transferFile) }
         transferFile = nil; receiving = false; transfer = nil; verifyingTransfer = false
@@ -810,6 +902,7 @@ import JwdVtrSDK
             receivedBytes:received,expectedBytes:expected,identifier:identifier,name:name,battery:battery,status:status,
             candidatesJson:jsonString(Array(candidates.values).sorted { ($0["rssi"] as? Int ?? -200) > ($1["rssi"] as? Int ?? -200) }),filesJson:jsonString(files),
             rememberedIdentifier:store.recorderId,rememberedName:store.recorderName,firmwareVersion:authorized ? firmwareVersion : "",
-            syncStage:verifyingTransfer ? "verifying" : receiving ? "receiving" : phase == "saving" ? "preparing" : syncFailed ? "failed" : "")
+            syncStage:verifyingTransfer ? "verifying" : receiving ? "receiving" : deletingFile != nil ? "cleaning" :
+                phase == "saving" ? "preparing" : syncFailed ? "failed" : cleanupFailed ? "cleanup_failed" : "")
     }
 }
