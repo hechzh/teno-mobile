@@ -151,12 +151,22 @@ public final class Store {
         try(FileOutputStream f=new FileOutputStream(tmp)){f.write(draft.toString().getBytes(StandardCharsets.UTF_8));f.getFD().sync();}
         if(!tmp.renameTo(out))throw new IOException("Recording details could not be saved");
     }
-    public synchronized JSONArray drafts(){
+    private static boolean needsOutputLanguage(JSONObject draft){
+        return draft.optString("recording_id").isEmpty()&&draft.optString("file_id").isEmpty()
+                &&draft.optString("output_language").isEmpty()&&!"recording".equals(draft.optString("status"));
+    }
+    public JSONArray drafts(){
         JSONArray result=new JSONArray();File[] files=folder().listFiles((d,n)->n.endsWith(".json"));if(files==null)return result;
         Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed());
         for(File f:files)try{JSONObject d=new JSONObject(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));
-            if(d.optString("recording_id").isEmpty()&&d.optString("file_id").isEmpty()&&d.optString("output_language").isEmpty()&&!d.optString("status").equals("recording")){
-                d.put("output_language",outputLanguage()).put("output_language_origin","interface");save(d);
+            if(needsOutputLanguage(d)){
+                synchronized(Store.class){
+                    d = new JSONObject(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));
+                    if(needsOutputLanguage(d)){
+                        d.put("output_language",outputLanguage()).put("output_language_origin","interface");
+                        save(f.getParentFile(),d);
+                    }
+                }
             }result.put(d);}catch(Exception ignored){}
         return result;
     }

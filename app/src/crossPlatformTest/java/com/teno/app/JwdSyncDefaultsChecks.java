@@ -67,6 +67,39 @@ final class JwdSyncDefaultsChecks {
         for(int i=0;i<store.drafts().length();i++){JSONObject d=store.drafts().getJSONObject(i);if(d.optString("jwd_file").equals(name))return d;}
         throw new IOException("Missing verified fixture");
     }
+    private void checkConcurrentDraftMigration() throws Exception {
+        String id = "fixture-legacy-language";
+        File audioFile = new File(store.folder(), id + ".wav");
+        Files.write(audioFile.toPath(), new byte[]{0, 0});
+        JSONObject draft = new JSONObject().put("id", id).put("scope", store.scope())
+                .put("path", audioFile.getPath()).put("status", "local");
+        store.save(draft);
+        Store homeStore = new Store(context);
+        AtomicReference<JSONArray> listing = new AtomicReference<>();
+        Thread reader = new Thread(() -> listing.set(homeStore.drafts()), "home-drafts-reader");
+        try {
+            // Queue the upload between the home list's initial read and language migration.
+            synchronized (Store.class) {
+                reader.start();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (reader.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+                    Thread.sleep(5);
+                }
+                if (reader.getState() != Thread.State.BLOCKED) throw new IOException("Draft reader did not reach the migration");
+                UploadQueue.enqueue(store, id, true);
+            }
+            reader.join(5000);
+            JSONObject persisted = store.draft(id);
+            JSONArray visible = listing.get();
+            test.check(!reader.isAlive() && visible != null && visible.length() == 1
+                    && visible.getJSONObject(0).optBoolean("upload_requested")
+                    && persisted.optBoolean("upload_requested") && persisted.optBoolean("upload_automatic")
+                    && "queued".equals(persisted.optString("status")) && !persisted.optString("output_language").isEmpty(),
+                    "home_language_migration_preserves_concurrent_automatic_upload");
+        } finally {
+            store.deleteDraft(draft);
+        }
+    }
     void run()throws Exception{
         SharedPreferences prefs=context.getSharedPreferences("teno",0);
         if(!store.scope().isEmpty()&&!prefs.getBoolean("runtime_test_fixture",false))throw new IOException("Dedicated fixture required");
@@ -77,6 +110,7 @@ final class JwdSyncDefaultsChecks {
             store.base("http://127.0.0.1:9");store.identity("Automatic sync fixture","sync-defaults-"+System.nanoTime());
             store.tokens(new JSONObject().put("access_token","synthetic-sync-fixture"));
             test.check(!store.recordingOptionsSet()&&store.autoUpload(),"new_account_defaults_to_cloud_without_preferences_confirmation");
+            checkConcurrentDraftMigration();
             ByteArrayOutputStream bytes=new ByteArrayOutputStream();bytes.write(JwdAudio.wavHeader(64000));bytes.write(new byte[64000]);audio=bytes.toByteArray();
             service=new JwdService();Method attach=ContextWrapper.class.getDeclaredMethod("attachBaseContext",Context.class);attach.setAccessible(true);attach.invoke(service,context);
             test.runOnMainSync(service::onCreate);handler=(Handler)get(service,"handler");
