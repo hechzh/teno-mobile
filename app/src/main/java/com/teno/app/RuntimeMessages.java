@@ -247,7 +247,8 @@ public class RuntimeMessages {
     SYNC(10),
     CANCEL_TRANSFER(11),
     RECONNECT_REMEMBERED(12),
-    UNPAIR(13);
+    UNPAIR(13),
+    DISCOVER_SILENTLY(14);
 
     final int index;
 

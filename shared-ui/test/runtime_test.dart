@@ -43,7 +43,7 @@ void main() {
       expect(find.text('Add recorder'), findsOneWidget);
       await tester.tap(find.text('Add recorder'));
       await tester.pumpAndSettle();
-      expect(find.text('Wake your recorder'), findsOneWidget);
+      expect(find.text('Note Halo'), findsOneWidget);
       expect(host.calls.where((call) => call == 'phone'), isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
     },

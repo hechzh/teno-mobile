@@ -62,10 +62,14 @@ public final class Store {
     private boolean legacyOwner(){return !scope().isEmpty()&&scope().equals(prefs.getString("jwd.legacy_owner",""));}
     public String recorderAddress(){return prefs.getString("jwd.last_address."+scope(),legacyOwner()?prefs.getString("jwd.last_address",""):"");}
     public String recorderName(){return prefs.getString("jwd.last_name."+scope(),legacyOwner()?prefs.getString("jwd.last_name","Recorder"):"Recorder");}
-    public void rememberRecorder(String address,String name){prefs.edit().putString("jwd.last_address."+scope(),address).putString("jwd.last_name."+scope(),name).commit();}
+    public void rememberRecorder(String address,String name){prefs.edit().putString("jwd.last_address."+scope(),address).putString("jwd.last_name."+scope(),name).remove("jwd.unpaired."+scope()+"."+address).commit();}
+    public boolean excludedFromDiscovery(String address){return prefs.getBoolean("jwd.unpaired."+scope()+"."+address,false);}
     public void removeLocalRecorder()throws IOException{
         String owner=scope();
-        if(!prefs.edit().putString("jwd.last_address."+owner,"").remove("jwd.last_name."+owner).remove("jwd.selected."+owner).commit())
+        SharedPreferences.Editor edit=prefs.edit().putString("jwd.last_address."+owner,"").remove("jwd.last_name."+owner).remove("jwd.selected."+owner);
+        String address=recorderAddress();
+        if(!address.isEmpty())edit.putBoolean("jwd.unpaired."+owner+"."+address,true);
+        if(!edit.commit())
             throw new IOException("Could not remove the recorder. Try again.");
     }
     public String selectedRecorder(){return prefs.getString("jwd.selected."+scope(),"");}
@@ -79,7 +83,7 @@ public final class Store {
         // Keep a previously attested hardware ID so an old owner must recheck the server.
         String known=recorderIdentity(address).optString("hardware_id");
         recorderIdentity(address,known.isEmpty()?new JSONObject():new JSONObject().put("hardware_id",known));
-        prefs.edit().putBoolean("jwd.revoked."+scope()+"."+address,true).putString("jwd.last_address."+scope(),"").remove("jwd.selected."+scope()).commit();
+        prefs.edit().putBoolean("jwd.revoked."+scope()+"."+address,true).putBoolean("jwd.unpaired."+scope()+"."+address,true).putString("jwd.last_address."+scope(),"").remove("jwd.selected."+scope()).commit();
     }
     public synchronized String secure(String name)throws Exception{
         String value=prefs.getString(name,"");if(value.isEmpty())return "";String[] parts=value.split(":");

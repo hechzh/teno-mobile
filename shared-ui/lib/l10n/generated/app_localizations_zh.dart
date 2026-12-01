@@ -3415,4 +3415,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recorderRemoveError => '无法解绑录音卡，请重试。';
+
+  @override
+  String get recorderWebConnect => '请在 Teno 手机 App 中连接并同步录音器。';
+
+  @override
+  String get recorderUnreportedSerial => '暂未获取';
+
+  @override
+  String get recorderLocalVerifyFailed => '录音文件校验失败。';
 }

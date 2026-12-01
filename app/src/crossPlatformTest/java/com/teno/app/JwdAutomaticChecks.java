@@ -68,6 +68,7 @@ final class JwdAutomaticChecks {
             test.check(store.deviceKey(weak).equals(key),"reconnect_reuses_original_device_code");
             call.accept(()->{invoke(service,"cancelAutomaticConnection");set(service,"pending","probe");service.serviceChecked(true,"Late verification");});
             test.check(connections.size()==2,"cancel_fences_late_verified_callback");
+            call.accept(()->checkSilentDiscovery(test,service,store,handle,strong,weak,probes,connections));
             int beforeCommands=commands.size(), beforeConnections=connections.size(), beforeProbes=probes.size();
             JwdService.accountClosing=true;JwdService.sessionEpoch.incrementAndGet();
             call.accept(()->{set(service,"autoDiscovery",true);set(service,"autoProbing",true);set(service,"pending","probe");
@@ -90,5 +91,54 @@ final class JwdAutomaticChecks {
             test.runOnMainSync(service::onDestroy);((Thread)get(service,"thread")).join(3000);JwdService.snapshot=snapshot;
             SharedPreferences.Editor edit=prefs.edit();for(Map.Entry<String,Object> item:saved.entrySet()){if(item.getValue()==null)edit.remove(item.getKey());else edit.putString(item.getKey(),(String)item.getValue());}edit.commit();
         }
+    }
+
+    private static void checkSilentDiscovery(RuntimeInstrumentation test,JwdService service,Store store,Method handle,
+            String strong,String weak,List<String> probes,List<String> connections)throws Exception{
+        Intent automatic=new Intent().setAction("discover_silently").putExtra("session_epoch",JwdService.sessionEpoch.get());
+        int before=connections.size();
+        handle.invoke(service,automatic);
+        test.check(connections.size()==before+1&&weak.equals(connections.get(before)),"silent_discovery_directly_connects_remembered_card");
+        service.closed("Synthetic direct connection failure");
+        test.check((boolean)get(service,"scanning")&&(boolean)get(service,"silentDiscovery"),"failed_direct_connection_starts_one_silent_scan");
+        @SuppressWarnings("unchecked") Map<String,JSONObject> found=(Map<String,JSONObject>)get(service,"found");
+        found.put(strong,new JSONObject().put("address",strong).put("name","HQ-10_P_STRONG").put("rssi",-30));
+        int beforeProbes=probes.size();
+        invoke(service,"selectAutomaticRecorder");
+        test.check(probes.size()==beforeProbes&&connections.size()==before+1,"missing_remembered_card_never_substitutes_nearby_card");
+
+        handle.invoke(service,new Intent().setAction("unpair"));
+        test.check(store.recorderAddress().isEmpty()&&new Store(test.getTargetContext()).excludedFromDiscovery(weak),"unpair_exclusion_survives_new_store_instance");
+        handle.invoke(service,automatic);
+        test.check(!(boolean)get(service,"scanning")&&JwdService.autoReconnectPaused(),"foreground_after_unpair_does_not_restart_discovery");
+        // A fresh process may search again, but must leave the removed card alone.
+        Field pause=JwdService.class.getDeclaredField("autoReconnectPausedEpoch");pause.setAccessible(true);pause.setLong(null,-1);
+        handle.invoke(service,automatic);
+        found.put(weak,new JSONObject().put("address",weak).put("name","HQ-10_P_WEAK"));
+        invoke(service,"selectAutomaticRecorder");
+        test.check(probes.size()==beforeProbes,"fresh_silent_scan_skips_removed_card");
+
+        handle.invoke(service,automatic);
+        String second="00:00:00:00:07:14";
+        found.put(strong,new JSONObject().put("address",strong).put("name","HQ-10_P_STRONG").put("rssi",-30));
+        found.put(second,new JSONObject().put("address",second).put("name","HQ-10_P_SECOND").put("rssi",-85));
+        invoke(service,"selectAutomaticRecorder");
+        service.serviceChecked(true,"First synthetic recorder");
+        test.check(connections.size()==before+1&&probes.get(probes.size()-1).equals(second),"silent_discovery_checks_second_candidate_before_connecting");
+        service.serviceChecked(true,"Second synthetic recorder");
+        test.check(connections.size()==before+1&&found.get(strong).optString("gatt_status").equals("verified")
+                &&found.get(second).optString("gatt_status").equals("verified"),"two_verified_cards_wait_for_user_selection");
+
+        handle.invoke(service,automatic);
+        found.put(strong,new JSONObject().put("address",strong).put("name","HQ-10_P_STRONG"));
+        invoke(service,"selectAutomaticRecorder");
+        service.serviceChecked(true,"Only synthetic recorder");
+        test.check(connections.size()==before+2&&connections.get(before+1).equals(strong),"sole_verified_card_connects_without_user_action");
+        handle.invoke(service,new Intent().setAction("disconnect"));
+        handle.invoke(service,automatic);
+        test.check(!((boolean)get(service,"scanning"))&&connections.size()==before+2&&JwdService.autoReconnectPaused(),"manual_disconnect_blocks_same_session_silent_reconnect");
+        handle.invoke(service,new Intent().setAction("connect").putExtra("address",weak).putExtra("name","HQ-10_P_WEAK"));
+        store.rememberRecorder(weak,"HQ-10_P_WEAK");
+        test.check(!store.excludedFromDiscovery(weak)&&!JwdService.autoReconnectPaused(),"successful_explicit_add_allows_future_reconnections");
     }
 }

@@ -69,7 +69,11 @@ final candidates = [
   },
 ];
 
-Future<void> openDevice(WidgetTester tester, JwdHost host) async {
+Future<void> openDevice(
+  WidgetTester tester,
+  JwdHost host, {
+  bool manual = false,
+}) async {
   host.state.device.identifier = '';
   host.state.device.candidatesJson = jsonEncode(candidates);
   final model = personal.coreModel(host)..changed(host.state);
@@ -82,6 +86,12 @@ Future<void> openDevice(WidgetTester tester, JwdHost host) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 500));
+  if (manual) {
+    final button = find.text('Scan for recorders');
+    await tester.ensureVisible(button.first);
+    await tester.tap(button.first);
+    await tester.pump();
+  }
 }
 
 Future<void> mountRecorder(WidgetTester tester, Widget page) async {
@@ -156,7 +166,7 @@ void main() {
     'ordinary code check and timeout have no identity confirmation or code recovery',
     (tester) async {
       final host = JwdHost();
-      await openDevice(tester, host);
+      await openDevice(tester, host, manual: true);
       final model = tester.widget<DevicePage>(find.byType(DevicePage)).model;
       final state = reviewState(sequence: 2);
       state.device.identifier = 'radio-id';
@@ -196,7 +206,7 @@ void main() {
     'pending ownership operation requires the current verified card and physical confirmation',
     (tester) async {
       final host = JwdHost();
-      await openDevice(tester, host);
+      await openDevice(tester, host, manual: true);
       final model = tester.widget<DevicePage>(find.byType(DevicePage)).model;
       final state = reviewState(sequence: 2);
       state.device.connected = true;
@@ -291,27 +301,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     model.dispose();
   });
-  testWidgets('foreground only reconnects the saved recorder', (tester) async {
+  testWidgets('foreground discovers silently without opening a device page', (
+    tester,
+  ) async {
     final host = JwdHost();
-    host.state.device.rememberedIdentifier = 'saved';
-    host.state.device.rememberedName = 'HQ-10_12345678901';
     final model = personal.coreModel(host);
     await tester.pumpWidget(TenoApp(model: model, initialize: false));
     await tester.pumpAndSettle();
     expect(
-      host.calls.where((call) => call == 'device:reconnectRemembered'),
+      host.calls.where((call) => call == 'device:discoverSilently'),
       hasLength(1),
     );
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump(const Duration(minutes: 1));
+    expect(
+      host.calls.where((call) => call == 'device:discoverSilently'),
+      hasLength(1),
+    );
+    host.state.device.rememberedIdentifier = 'saved';
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     expect(
-      host.calls.where((call) => call == 'device:reconnectRemembered'),
+      host.calls.where((call) => call == 'device:discoverSilently'),
       hasLength(2),
     );
     expect(host.calls, isNot(contains('prepare')));
     expect(host.calls, isNot(contains('device:scan')));
     expect(host.calls, isNot(contains('device:start')));
+    expect(find.byType(DevicePage), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('only confirmation removes the locally saved pairing', (
@@ -323,7 +340,7 @@ void main() {
     host.state.device.firmwareVersion = '1.2.3';
     final model = personal.coreModel(host);
     await mountRecorder(tester, DevicePage(model));
-    expect(find.text('12345678901'), findsOneWidget);
+    expect(find.text('HQ-10_12345678901'), findsOneWidget);
     expect(find.text('Device key backup'), findsNothing);
     expect(find.text('Register in My recorders'), findsNothing);
     await tapVisible(tester, find.text('Firmware update'));
@@ -342,10 +359,68 @@ void main() {
     model.dispose();
   });
   testWidgets(
+    'opening or leaving device details does not interrupt silent discovery',
+    (tester) async {
+      final host = JwdHost();
+      host.state.device.scanning = true;
+      host.state.device.status = 'Searching for your JWD recorder';
+      await openDevice(tester, host);
+      expect(find.text('Note Halo'), findsOneWidget);
+      expect(find.text('Searching for your JWD recorder'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(host.calls, isNot(contains('device:scan')));
+      Navigator.of(tester.element(find.byType(DevicePage))).pop();
+      await tester.pumpAndSettle();
+      expect(host.calls, isNot(contains('device:disconnect')));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('serial and transfer failure belong to the current card', (
+    tester,
+  ) async {
+    final host = JwdHost()..state = reviewState(connected: true);
+    final device = host.state.device;
+    device.name = 'VTR7860_P_D2A79E02';
+    device.rememberedIdentifier = device.identifier;
+    device.rememberedName = device.name;
+    device.syncStage = 'failed';
+    device.status = 'Could not verify the saved recording.';
+    final model = personal.coreModel(host);
+    await mountRecorder(tester, DevicePage(model));
+    expect(find.text('Recorder connected'), findsOneWidget);
+    expect(find.text('VTR7860_P_D2A79E02'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'Sync recordings to this phone'),
+        matching: find.text('Could not verify the saved recording.'),
+      ),
+      findsOneWidget,
+    );
+    final offline = reviewState(sequence: 2);
+    offline.device.rememberedIdentifier = 'old';
+    offline.device.rememberedName = 'VTR7860_P_D2A79E02';
+    model.changed(offline);
+    await tester.pump();
+    expect(find.text('VTR7860_P_D2A79E02'), findsOneWidget);
+    final next = reviewState(sequence: 3, connected: true);
+    next.device.identifier = 'new';
+    next.device.name = 'Recorder';
+    next.device.rememberedIdentifier = 'old';
+    next.device.rememberedName = 'VTR7860_P_D2A79E02';
+    model.changed(next);
+    await tester.pump();
+    expect(find.text('VTR7860_P_D2A79E02'), findsNothing);
+    expect(find.text('Not available yet'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    model.dispose();
+  });
+
+  testWidgets(
     'automatic discovery keeps nearby results collapsed until requested',
     (tester) async {
       final host = JwdHost();
-      await openDevice(tester, host);
+      await openDevice(tester, host, manual: true);
       expect(host.calls.where((call) => call == 'device:scan').length, 1);
       expect(host.calls.where((c) => c == 'prepare' || c == 'device:scan'), [
         'prepare',
@@ -365,7 +440,7 @@ void main() {
     tester,
   ) async {
     final host = JwdHost()..preparation = Completer<String>();
-    await openDevice(tester, host);
+    await openDevice(tester, host, manual: true);
     expect(host.calls, contains('prepare'));
     expect(host.calls, isNot(contains('device:scan')));
     await tester.pump(const Duration(seconds: 2));
@@ -376,7 +451,7 @@ void main() {
   });
   testWidgets('leaving while preparing prevents a late scan', (tester) async {
     final host = JwdHost()..preparation = Completer<String>();
-    await openDevice(tester, host);
+    await openDevice(tester, host, manual: true);
     await tester.pumpWidget(const SizedBox.shrink());
     host.preparation!.complete('{"ready":true}');
     await tester.pump(const Duration(seconds: 3));
@@ -411,7 +486,7 @@ void main() {
     tester,
   ) async {
     final host = JwdHost();
-    await openDevice(tester, host);
+    await openDevice(tester, host, manual: true);
     await tapVisible(tester, find.text('Retry connection'));
     expect(host.calls.where((call) => call == 'device:scan').length, 2);
     expect(host.calls.where((call) => call.startsWith('bind:')), isEmpty);
@@ -421,7 +496,7 @@ void main() {
     tester,
   ) async {
     final host = JwdHost();
-    await openDevice(tester, host);
+    await openDevice(tester, host, manual: true);
     final page = find.byType(DevicePage),
         model = tester.widget<DevicePage>(find.byType(DevicePage)).model;
     final state = reviewState(sequence: 2);
@@ -461,7 +536,7 @@ void main() {
     'scan permission failure can retry without binding or recording',
     (tester) async {
       final host = JwdHost()..denyProbe = true;
-      await openDevice(tester, host);
+      await openDevice(tester, host, manual: true);
       expect(
         find.textContaining('Nearby devices permission denied'),
         findsOneWidget,
@@ -579,6 +654,7 @@ void main() {
       await tester.tap(find.byTooltip('Add recorder'));
       await tester.pumpAndSettle();
 
+      await tapVisible(tester, find.text('Scan for recorders'));
       final scanning = reviewState(sequence: 2);
       scanning.device.scanning = true;
       scanning.device.status = 'Searching for your JWD recorder';
@@ -629,7 +705,7 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       scanning.device.authorized = true;
-      scanning.device.name = 'HQ-10_12345678901';
+      scanning.device.name = 'VTR7860_P_D2A79E02';
       scanning.device.rememberedIdentifier = 'hq';
       scanning.device.rememberedName = scanning.device.name;
       scanning.device.firmwareVersion = '1.2.3';

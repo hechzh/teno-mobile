@@ -35,6 +35,27 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets(
+    'browser home opens the shared Note Halo image without device commands',
+    (tester) async {
+      final model = browserModel();
+      await tester.pumpWidget(TenoApp(model: model, initialize: false));
+      await tester.tap(find.byTooltip('Note Halo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Note Halo'), findsOneWidget);
+      expect(
+        find.text('Use the Teno mobile app to connect and sync your recorder.'),
+        findsOneWidget,
+      );
+      expect(find.text('Scan for recorders'), findsNothing);
+      expect(find.text('Disconnect'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(PersonalHome), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final web in [true, false]) {
     testWidgets('chat history uses the ${web ? "Web" : "native"} contract', (
       tester,

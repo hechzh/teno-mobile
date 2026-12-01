@@ -78,7 +78,12 @@ final class NativeRuntime implements RuntimeHost {
             .setUsername(store.name()).setScope(store.scope()).setServer(store.base()).setCloudUpload(store.autoUpload())
             .setLivePreview(store.liveDefault()).setOptionsSet(store.recordingOptionsSet()).build();
     }
-    JSONObject device()throws JSONException{return new JSONObject(JwdService.snapshot);}
+    JSONObject device()throws JSONException{
+        JSONObject state=new JSONObject(JwdService.snapshot);
+        if(state.has("connection_epoch")&&(state.optLong("connection_epoch")!=JwdService.sessionEpoch.get()
+                ||!store.scope().equals(state.optString("owner_scope"))))return new JSONObject();
+        return state;
+    }
     private boolean hardwareCapturing()throws Exception{
         JSONObject d=device();return d.optInt("record_state",-1)>0
             ||d.optInt("record_state",-1)<0&&!d.optString("record_name").isEmpty()
@@ -199,12 +204,16 @@ final class NativeRuntime implements RuntimeHost {
             .putExtra("name",name).putExtra("session_epoch",JwdService.sessionEpoch.get()));
     }
     @Override public void controlDevice(DeviceAction action,String id,String name,VoidResult result){
-        if(action==DeviceAction.RECONNECT_REMEMBERED){
+        if(action==DeviceAction.RECONNECT_REMEMBERED||action==DeviceAction.DISCOVER_SILENTLY){
             ui(result,()->{
                 if(!session().getSignedIn()||JwdService.accountClosing||JwdService.autoReconnectPaused()
-                        ||RecorderService.active||RecorderService.finishing||phoneStarting
-                        ||!BluetoothAdapter.checkBluetoothAddress(store.recorderAddress()))return;
-                if(Build.VERSION.SDK_INT>=31&&activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                        ||RecorderService.active||RecorderService.finishing||phoneStarting)return;
+                if(action==DeviceAction.RECONNECT_REMEMBERED&&!BluetoothAdapter.checkBluetoothAddress(store.recorderAddress()))return;
+                if(action==DeviceAction.DISCOVER_SILENTLY){
+                    for(String permission:bluetoothPermissions()){
+                        if(activity.checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)return;
+                    }
+                }else if(Build.VERSION.SDK_INT>=31&&activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
                         !=PackageManager.PERMISSION_GRANTED)return;
                 BluetoothManager manager=activity.getSystemService(BluetoothManager.class);
                 BluetoothAdapter adapter=manager==null?null:manager.getAdapter();

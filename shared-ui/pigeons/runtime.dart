@@ -149,6 +149,7 @@ enum DeviceAction {
   cancelTransfer,
   reconnectRemembered,
   unpair,
+  discoverSilently,
 }
 
 enum PlaybackAction { play, pause, seek, speed, stop }

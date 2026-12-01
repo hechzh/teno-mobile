@@ -24,6 +24,13 @@ public final class JwdService extends Service implements JwdBle.Listener {
     static void pauseAutoReconnect(){autoReconnectPausedEpoch=sessionEpoch.get();}
     private long connectionEpoch;
     private String connectionOwner="";
+    private void captureConnectionSession(){
+        String scope=store.scope();
+        if(!scope.equals(connectionOwner)||connectionEpoch!=sessionEpoch.get()){
+            found.clear();logs.clear();lastDraft="";
+        }
+        connectionEpoch=sessionEpoch.get();connectionOwner=scope;
+    }
     private boolean signedIn(){return !accountClosing&&!store.scope().isEmpty()&&!store.token("access_token").isEmpty();}
     private boolean sessionCurrent(){return signedIn()&&connectionEpoch==sessionEpoch.get()&&connectionOwner.equals(store.scope());}
     public static volatile String snapshot="{}";
@@ -32,6 +39,10 @@ public final class JwdService extends Service implements JwdBle.Listener {
     private BluetoothLeScanner scanner;private BluetoothAdapter adapter;private PowerManager.WakeLock wake;
     private boolean scanning,compatibilityScanning,connected,authorized,converting,destroyed;
     private boolean autoDiscovery,autoProbing,manualVerifiedSelection;
+    private boolean silentDiscovery,scanAfterDirectFailure;
+    private volatile boolean foreground;
+    private String verifiedCandidate="";
+    private int serviceStartId;
     private ScanCallback currentScan;
     private final ArrayDeque<String> autoQueue=new ArrayDeque<>();
     private final HashSet<String> autoTried=new HashSet<>();
@@ -81,9 +92,9 @@ public final class JwdService extends Service implements JwdBle.Listener {
             public void reconnect(){reconnectOwnership();}
             public void inventory(){try{authorized=true;deferSync=true;ownershipInventory=true;inventoryDirectory=0;inventoryEntries.clear();inventoryFiles.clear();refresh();}catch(Exception e){problem(e.getMessage());}}
             public void unbind(){try{ownershipReconnect=true;begin("rotate","Updating recorder authorization",20000);ble.send("APP&BLE&OFF");}catch(Exception e){ownershipReconnect=false;problem(e.getMessage());}}
-            public void ready(){try{authorized=true;connectionStage="gatt_ready";deferSync=false;autoDiscovery=false;syncTarget=store.pendingDeviceRecord(address);ble.send("APP&T&"+new SimpleDateFormat("yyyyMMddHHmmss",Locale.ROOT).format(new Date()));refresh();}catch(Exception e){problem(e.getMessage());}}
+            public void ready(){try{authorized=true;silentDiscovery=false;connectionStage="gatt_ready";deferSync=false;autoDiscovery=false;syncTarget=store.pendingDeviceRecord(address);ble.send("APP&T&"+new SimpleDateFormat("yyyyMMddHHmmss",Locale.ROOT).format(new Date()));refresh();}catch(Exception e){problem(e.getMessage());}}
             public void changed(){message=ownership.message;publish();}
-            public void close(String text){originalForConnection="";clearCompatibilityOffer();ownershipReconnect=false;ble.close();connected=false;authorized=false;pending="";operation++;message=text;publish();}
+            public void close(String text){originalForConnection="";clearCompatibilityOffer();ownershipReconnect=false;ble.close();connected=false;authorized=false;pending="";operation++;message=text;publish();finishSilentDiscovery();}
             public void seek(){ble.close();connected=false;authorized=false;pending="";operation++;if(autoDiscovery){nextAutomaticProbe();}else try{scan(false);}catch(Exception e){problem(e.getMessage());}}
         });
         adapter=((BluetoothManager)getSystemService(BLUETOOTH_SERVICE)).getAdapter();
@@ -110,9 +121,13 @@ public final class JwdService extends Service implements JwdBle.Listener {
         });
     }};
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        active=true;startForeground(13,notification("Recorder service"));
+        active=true;startForeground(13,notification("Recorder service"));foreground=true;
         if(intent==null){stopSelf();return START_NOT_STICKY;}
-        handler.post(()->{try{handle(intent);}catch(Exception e){problem(e.getMessage());}});return START_NOT_STICKY;
+        handler.post(()->{
+            serviceStartId=startId;
+            try{handle(intent);}catch(Exception e){problem(e.getMessage());finishSilentDiscovery();}
+            if("discover_silently".equals(intent.getAction())&&!silentDiscovery&&!connected&&!scanning&&!converting&&!syncing&&pending.isEmpty())releaseIdleDiscovery();
+        });return START_NOT_STICKY;
     }
     private Notification notification(String text){
         PendingIntent open=PendingIntent.getActivity(this,13,new Intent(this,MainActivity.class).putExtra("open_device",true),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -121,19 +136,26 @@ public final class JwdService extends Service implements JwdBle.Listener {
     }
     private void handle(Intent i)throws Exception{
         String action=i.getAction();if(action==null)return;
+        boolean silently=action.equals("discover_silently");
         boolean reconnectRemembered=action.equals("reconnect_remembered");
-        if(reconnectRemembered){
-            if(!signedIn()||autoReconnectPaused()||connected||scanning||autoDiscovery||converting
+        if(reconnectRemembered||silently){
+            if(!signedIn()||i.getLongExtra("session_epoch",-1)!=sessionEpoch.get()||autoReconnectPaused()||connected||scanning||autoDiscovery||converting
                     ||receiver!=null||syncing||syncScheduled||!pending.isEmpty()||ownership.changing()
                     ||RecorderService.active||RecorderService.finishing)return;
             String remembered=store.recorderAddress();
-            if(!BluetoothAdapter.checkBluetoothAddress(remembered)||adapter==null||!adapter.isEnabled())return;
+            if(adapter==null||!adapter.isEnabled())return;
+            if(silently){
+                captureConnectionSession();
+                silentDiscovery=true;
+                if(!BluetoothAdapter.checkBluetoothAddress(remembered)){scan(false);return;}
+                scanAfterDirectFailure=true;
+            }else if(!BluetoothAdapter.checkBluetoothAddress(remembered))return;
             i.putExtra("address",remembered).putExtra("name",store.recorderName());
             action="connect";
         }
         if(!Arrays.asList("disconnect","stop","cancel").contains(action)){
             if(!signedIn()||i.getLongExtra("session_epoch",sessionEpoch.get())!=sessionEpoch.get())throw new IOException("Sign in to connect your recorder.");
-            if(Arrays.asList("scan","scan_compat","connect","probe","ownership_operation").contains(action)){connectionEpoch=sessionEpoch.get();connectionOwner=store.scope();}
+            if(Arrays.asList("scan","scan_compat","connect","probe","ownership_operation").contains(action))captureConnectionSession();
         }
         if(action.equals("ownership_register")){
             if(!sessionCurrent()||!authorized||!connected||!gattVerified||!"authorized".equals(ownership.state)
@@ -171,6 +193,7 @@ public final class JwdService extends Service implements JwdBle.Listener {
                 throw new IOException("Finish recording and syncing before removing this recorder.");
             if(unpair)store.removeLocalRecorder();
             if(i.getBooleanExtra("manual",true))pauseAutoReconnect();
+            silentDiscovery=false;scanAfterDirectFailure=false;
             boolean wasRecording=recordState>0;
             cancelAutomaticConnection();clearCompatibilityOffer();selectedForPairing="";ownership.cancel();ownershipReconnect=false;
             releaseRecordingWake();stopScan();abortTransfer();resetSync();ble.close();
@@ -180,10 +203,11 @@ public final class JwdService extends Service implements JwdBle.Listener {
             publish();stopSelf();return;
         }
         if(action.equals("scan")||action.equals("scan_compat")){
+            silentDiscovery=false;scanAfterDirectFailure=false;
             autoReconnectPausedEpoch=-1;scan(action.equals("scan_compat"));return;
         }
         if(action.equals("probe")){
-            if(!i.getBooleanExtra("automatic",false))cancelAutomaticConnection();
+            if(!i.getBooleanExtra("automatic",false)){silentDiscovery=false;scanAfterDirectFailure=false;cancelAutomaticConnection();}
             if(connected||converting||receiver!=null||!pending.isEmpty())throw new IOException("Disconnect the current device or wait for verification to finish");
             String candidate=i.getStringExtra("address");if(!BluetoothAdapter.checkBluetoothAddress(candidate))throw new IOException("Invalid Bluetooth address");
             if(adapter==null||!adapter.isEnabled())throw new IOException("Turn on Bluetooth");
@@ -193,7 +217,9 @@ public final class JwdService extends Service implements JwdBle.Listener {
             begin("probe","Verifying recorder protocol",27000);log("Checking device services");ble.probe(adapter.getRemoteDevice(address));publish();return;
         }
         if(action.equals("connect")){
-            if(!reconnectRemembered)autoReconnectPausedEpoch=-1;
+            if(!reconnectRemembered&&!silently&&!i.getBooleanExtra("automatic",false)){
+                silentDiscovery=false;scanAfterDirectFailure=false;autoReconnectPausedEpoch=-1;
+            }
             if(!i.getBooleanExtra("automatic",false))cancelAutomaticConnection();
             if(converting||receiver!=null)throw new IOException("Finish or cancel the current transfer first");
             JSONObject chosen=found.get(i.getStringExtra("address"));
@@ -269,23 +295,49 @@ public final class JwdService extends Service implements JwdBle.Listener {
         handler.postDelayed(scanStop,15000);publish();
     }
     private final Runnable scanStop=()->{if(autoDiscovery)selectAutomaticRecorder();else{stopScan();publish();}};
-    private void cancelAutomaticConnection(){autoDiscovery=false;autoProbing=false;autoQueue.clear();autoTried.clear();}
+    private final Runnable probeDeadline=()->{
+        if(!autoDiscovery||!autoProbing)return;
+        ble.close();done("probe");cancelAutomaticConnection();
+        connectionStage="scan_complete";message="Nearby devices found. Check the recorder service.";publish();finishSilentDiscovery();
+    };
+    private void cancelAutomaticConnection(){
+        handler.removeCallbacks(probeDeadline);
+        autoDiscovery=false;autoProbing=false;autoQueue.clear();autoTried.clear();verifiedCandidate="";
+    }
+    private void finishSilentDiscovery(){
+        if(!silentDiscovery)return;
+        silentDiscovery=false;scanAfterDirectFailure=false;
+        // Keep checked candidates in memory for explicit selection. With no candidates
+        // the foreground service has no further work until the next discovery request.
+        if(!connected&&!scanning&&pending.isEmpty())releaseIdleDiscovery();
+    }
+    private void releaseIdleDiscovery(){
+        if(serviceStartId==0||!foreground)return;
+        foreground=false;
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        if(found.isEmpty())stopSelfResult(serviceStartId);
+    }
+    private boolean fallbackToScan(){
+        if(!scanAfterDirectFailure||!sessionCurrent()||autoReconnectPaused())return false;
+        scanAfterDirectFailure=false;
+        try{scan(false);}catch(Exception e){problem(e.getMessage());finishSilentDiscovery();}
+        return true;
+    }
     private void selectAutomaticRecorder(){
         if(!sessionCurrent()||!autoDiscovery||autoProbing||!scanning)return;
         stopScan();autoQueue.clear();
         ArrayList<JSONObject> sorted=new ArrayList<>(found.values());
         sorted.sort(Comparator.comparing((JSONObject row)->!row.optBoolean("jwd"))
                 .thenComparing((a,b)->Integer.compare(b.optInt("rssi",-200),a.optInt("rssi",-200))));
-        if(found.containsKey(preferredRecorder))autoQueue.add(preferredRecorder);
-        for(JSONObject item:sorted){
-            if(item.optBoolean("jwd")||item.optBoolean("name_match")||JwdProtocol.candidateName(item.optString("name")))
-                autoQueue.add(item.optString("address"));
+        if(!preferredRecorder.isEmpty()){
+            if(found.containsKey(preferredRecorder))autoQueue.add(preferredRecorder);
+        }else{
+            for(JSONObject item:sorted){
+                String id=item.optString("address");
+                if(!store.excludedFromDiscovery(id)&&(item.optBoolean("jwd")||item.optBoolean("name_match")||JwdProtocol.candidateName(item.optString("name"))))autoQueue.add(id);
+            }
         }
-        if(!preferredRecorder.isEmpty()&&!found.containsKey(preferredRecorder)){
-            try{found.put(preferredRecorder,new JSONObject().put("address",preferredRecorder).put("name",store.recorderName())
-                    .put("rssi",-200).put("gatt_status","unknown").put("scan_source","remembered"));}catch(JSONException ignored){}
-            autoQueue.add(preferredRecorder);
-        }
+        handler.postDelayed(probeDeadline,55000);
         nextAutomaticProbe();
     }
     private void nextAutomaticProbe(){
@@ -294,25 +346,36 @@ public final class JwdService extends Service implements JwdBle.Listener {
             String id=autoQueue.removeFirst();if(!autoTried.add(id))continue;
             JSONObject item=found.get(id);if(item==null)continue;
             try{
+                autoProbing=true;
                 handle(new Intent().setAction("probe").putExtra("address",id).putExtra("name",item.optString("name","JWD recorder")).putExtra("automatic",true));
-                autoProbing=true;return;
+                return;
             }catch(Exception e){autoProbing=false;}
         }
+        handler.removeCallbacks(probeDeadline);
         autoDiscovery=false;
+        if(!verifiedCandidate.isEmpty()){
+            String selected=verifiedCandidate;verifiedCandidate="";
+            try{handle(new Intent().setAction("connect").putExtra("address",selected)
+                    .putExtra("name",found.get(selected).optString("name","JWD recorder")).putExtra("automatic",true));}
+            catch(Exception e){problem(e.getMessage());finishSilentDiscovery();}
+            return;
+        }
         connectionStage="scan_complete";
         if(!found.isEmpty()&&autoTried.isEmpty())message="Nearby devices found. Check the recorder service.";
         else if(!autoTried.isEmpty()&&found.get(address)!=null&&!found.get(address).optString("probe_error").isEmpty())
             message=found.get(address).optString("probe_error");
         else message=preferredRecorder.isEmpty()?"No JWD recorder found. Wake your recorder and try again.":"Your last recorder is unavailable. Wake it up and try again.";
-        publish();
+        publish();finishSilentDiscovery();
     }
     private void automaticProbeFinished(boolean matches){
         if(!sessionCurrent()||!autoDiscovery||!autoProbing)return;
         autoProbing=false;
-        if(!matches){nextAutomaticProbe();return;}
-        try{
-            handle(new Intent().setAction("connect").putExtra("address",address).putExtra("name",deviceName).putExtra("automatic",true));
-        }catch(Exception e){cancelAutomaticConnection();problem(e.getMessage());}
+        if(matches&&!verifiedCandidate.isEmpty()){
+            cancelAutomaticConnection();connectionStage="scan_complete";
+            message="Nearby devices found. Check the recorder service.";publish();finishSilentDiscovery();return;
+        }
+        if(matches)verifiedCandidate=address;
+        nextAutomaticProbe();
     }
     private final class DiscoveryCallback extends ScanCallback{
         @Override public void onScanResult(int type,ScanResult result){handler.post(()->{
@@ -320,11 +383,12 @@ public final class JwdService extends Service implements JwdBle.Listener {
                 BluetoothDevice d=result.getDevice();String name=result.getScanRecord()==null?null:result.getScanRecord().getDeviceName();
                 boolean match=result.getScanRecord()!=null&&result.getScanRecord().getServiceUuids()!=null&&result.getScanRecord().getServiceUuids().contains(new ParcelUuid(JwdProtocol.SERVICE));
                 recordFound(d,name,result.getRssi(),match,"ble_advertisement");
-            }catch(SecurityException e){stopScan();cancelAutomaticConnection();problem("Allow Nearby devices permission in Android settings.");}
+            }catch(SecurityException e){scanFailed("Allow Nearby devices permission in Android settings.");}
         });}
         @Override public void onBatchScanResults(List<ScanResult> results){for(ScanResult result:results)onScanResult(0,result);}
-        @Override public void onScanFailed(int code){handler.post(()->{if(this!=currentScan)return;stopScan();cancelAutomaticConnection();problem("Bluetooth scan failed ("+code+"). Try again.");});}
+        @Override public void onScanFailed(int code){handler.post(()->{if(this==currentScan)scanFailed("Bluetooth scan failed ("+code+"). Try again.");});}
     }
+    private void scanFailed(String reason){stopScan();cancelAutomaticConnection();problem(reason);finishSilentDiscovery();}
     private void recordFound(BluetoothDevice d,String name,int rssi,boolean match,String source){try{
         JSONObject previous=found.get(d.getAddress());if(name==null||name.isEmpty())name=d.getName();
         if((name==null||name.isEmpty())&&previous!=null)name=previous.optString("name",null);
@@ -339,7 +403,7 @@ public final class JwdService extends Service implements JwdBle.Listener {
         if(previous!=null&&name.equals(previous.optString("name"))&&match==previous.optBoolean("jwd")
                 &&candidate==previous.optBoolean("name_match")&&Math.abs(rssi-previous.optInt("rssi",-200))<8)return;
         found.put(d.getAddress(),new JSONObject().put("name",name).put("address",d.getAddress()).put("rssi",rssi).put("jwd",match).put("name_match",candidate).put("scan_source",source).put("gatt_status","unknown"));publish();
-    }catch(SecurityException e){stopScan();cancelAutomaticConnection();problem("Allow Nearby devices permission in Android settings.");}catch(JSONException ignored){}}
+    }catch(SecurityException e){scanFailed("Allow Nearby devices permission in Android settings.");}catch(JSONException ignored){}}
     private void stopScan(){handler.removeCallbacks(scanStop);boolean cancelDiscovery=compatibilityScanning;scanning=false;compatibilityScanning=false;if(scanner!=null&&currentScan!=null)try{scanner.stopScan(currentScan);}catch(Exception ignored){}scanner=null;currentScan=null;if(cancelDiscovery&&adapter!=null)try{adapter.cancelDiscovery();}catch(Exception ignored){}}
     @Override public void stage(String stage){
         connectionStage=stage;if(stage.equals("jwd_service_verified"))gattVerified=true;
@@ -358,6 +422,7 @@ public final class JwdService extends Service implements JwdBle.Listener {
     }
     @Override public void ready(){
         if(!sessionCurrent()||!gattVerified){ble.close();return;}
+        scanAfterDirectFailure=false;
         linkGeneration++;cleanupBlocked=false;
         clearCompatibilityOffer();hardwareReadOnLink=false;connected=true;
         if(!found.containsKey(address))try{found.put(address,new JSONObject().put("address",address).put("name",deviceName));}catch(JSONException ignored){}
@@ -438,7 +503,10 @@ public final class JwdService extends Service implements JwdBle.Listener {
         ownershipInventory=false;ownershipReading=false;ownership.disconnected();
         releaseRecordingWake();
         if(syncing||syncScheduled||receiver!=null||pending.equals("download"))syncFailed(reason);
-        abortTransfer();connected=false;authorized=false;recordState=-1;pending="";operation++;if(autoProbing){autoProbing=false;nextAutomaticProbe();return;}message=(pairingRequested?"Android requested a PIN. Cancel the prompt and export diagnostics. ":"")+reason;log(reason);publish();
+        abortTransfer();connected=false;authorized=false;recordState=-1;pending="";operation++;
+        if(autoProbing){autoProbing=false;nextAutomaticProbe();return;}
+        if(fallbackToScan())return;
+        message=(pairingRequested?"Android requested a PIN. Cancel the prompt and export diagnostics. ":"")+reason;log(reason);publish();finishSilentDiscovery();
     }
     private void begin(String kind,String text,long timeout){
         pending=kind;message=text;long generation=++operation;
@@ -458,7 +526,8 @@ public final class JwdService extends Service implements JwdBle.Listener {
             if(ownership.changing()){ownershipInventory=false;ownershipReading=false;ownershipReconnect=false;ownership.fail(message);return;}
             if(syncing)syncFailed(message);
             if(old.equals("auth")||old.equals("identity")||old.equals("rotate")||old.equals("start")||old.equals("stop")||old.equals("probe")||old.equals("connect")){ownershipReconnect=false;releaseRecordingWake();ble.close();authorized=false;connected=false;recordState=-1;}
-            log(message);publish();if(old.equals("probe"))automaticProbeFinished(false);
+            if(old.equals("connect")&&fallbackToScan())return;
+            log(message);publish();if(old.equals("probe"))automaticProbeFinished(false);else finishSilentDiscovery();
         },timeout);
     }
     private void done(String kind){if(pending.equals(kind)){pending="";operation++;}}
@@ -489,7 +558,7 @@ public final class JwdService extends Service implements JwdBle.Listener {
             if(p.length<3)return;
             if(p[2].equals("OK")&&pending.equals("auth")){
                 done("auth");if(found.containsKey(address))found.get(address).put("key_rejected",false);ownership.accepted();
-            }else if(p[2].equals("ERR")&&pending.equals("auth")){done("auth");if(found.containsKey(address))found.get(address).put("key_rejected",ownership.authorizingDaily());abortTransfer();ble.close();connected=false;authorized=false;ownership.rejected();}
+            }else if(p[2].equals("ERR")&&pending.equals("auth")){done("auth");if(found.containsKey(address))found.get(address).put("key_rejected",ownership.authorizingDaily());if(silentDiscovery&&ownership.authorizingDaily())pauseAutoReconnect();abortTransfer();ble.close();connected=false;authorized=false;ownership.rejected();}
             publish();return;
         }
         if(!authorized)return;
@@ -729,7 +798,8 @@ public final class JwdService extends Service implements JwdBle.Listener {
             long elapsed=recordState>0?Math.max(0,(recordState==2?recordPausedAt:now)-recordStart-recordPausedTotal)
                 :recordName.isEmpty()?0:elapsed(new JSONObject(snapshot),now);
             s.put("elapsed_ms",elapsed).put("elapsed_at",now);
-            snapshot=s.toString();if(now-lastPublish>500){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(13,notification(message));}lastPublish=now;
+            s.put("silent_discovery",silentDiscovery).put("connection_epoch",connectionEpoch).put("owner_scope",connectionOwner);
+            snapshot=s.toString();if(foreground&&now-lastPublish>500){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(13,notification(silentDiscovery?"Recorder service":message));}lastPublish=now;
         }catch(Exception ignored){}
     }
     private JSONArray verifiedDevices(){

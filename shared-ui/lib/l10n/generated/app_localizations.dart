@@ -6793,6 +6793,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not remove the recorder. Try again.'**
   String get recorderRemoveError;
+
+  /// No description provided for @recorderWebConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the Teno mobile app to connect and sync your recorder.'**
+  String get recorderWebConnect;
+
+  /// No description provided for @recorderUnreportedSerial.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available yet'**
+  String get recorderUnreportedSerial;
+
+  /// No description provided for @recorderLocalVerifyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify the saved recording.'**
+  String get recorderLocalVerifyFailed;
 }
 
 class _AppLocalizationsDelegate
