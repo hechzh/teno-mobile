@@ -245,7 +245,10 @@ public class RuntimeMessages {
     RESUME(8),
     STOP(9),
     SYNC(10),
-    CANCEL_TRANSFER(11);
+    CANCEL_TRANSFER(11),
+    RECONNECT_REMEMBERED(12),
+    UNPAIR(13),
+    DISCOVER_SILENTLY(14);
 
     final int index;
 
@@ -924,6 +927,46 @@ public class RuntimeMessages {
       this.filesJson = setterArg;
     }
 
+    private @Nullable String rememberedIdentifier;
+
+    public @Nullable String getRememberedIdentifier() {
+      return rememberedIdentifier;
+    }
+
+    public void setRememberedIdentifier(@Nullable String setterArg) {
+      this.rememberedIdentifier = setterArg;
+    }
+
+    private @Nullable String rememberedName;
+
+    public @Nullable String getRememberedName() {
+      return rememberedName;
+    }
+
+    public void setRememberedName(@Nullable String setterArg) {
+      this.rememberedName = setterArg;
+    }
+
+    private @Nullable String firmwareVersion;
+
+    public @Nullable String getFirmwareVersion() {
+      return firmwareVersion;
+    }
+
+    public void setFirmwareVersion(@Nullable String setterArg) {
+      this.firmwareVersion = setterArg;
+    }
+
+    private @Nullable String syncStage;
+
+    public @Nullable String getSyncStage() {
+      return syncStage;
+    }
+
+    public void setSyncStage(@Nullable String setterArg) {
+      this.syncStage = setterArg;
+    }
+
     /** Constructor is non-public to enforce null safety; use Builder. */
     DeviceState() {}
 
@@ -932,18 +975,18 @@ public class RuntimeMessages {
       if (this == o) { return true; }
       if (o == null || getClass() != o.getClass()) { return false; }
       DeviceState that = (DeviceState) o;
-      return pigeonDeepEquals(connected, that.connected) && pigeonDeepEquals(authorized, that.authorized) && pigeonDeepEquals(scanning, that.scanning) && pigeonDeepEquals(busy, that.busy) && pigeonDeepEquals(receiving, that.receiving) && pigeonDeepEquals(receivedBytes, that.receivedBytes) && pigeonDeepEquals(expectedBytes, that.expectedBytes) && pigeonDeepEquals(identifier, that.identifier) && pigeonDeepEquals(name, that.name) && pigeonDeepEquals(battery, that.battery) && pigeonDeepEquals(status, that.status) && pigeonDeepEquals(candidatesJson, that.candidatesJson) && pigeonDeepEquals(filesJson, that.filesJson);
+      return pigeonDeepEquals(connected, that.connected) && pigeonDeepEquals(authorized, that.authorized) && pigeonDeepEquals(scanning, that.scanning) && pigeonDeepEquals(busy, that.busy) && pigeonDeepEquals(receiving, that.receiving) && pigeonDeepEquals(receivedBytes, that.receivedBytes) && pigeonDeepEquals(expectedBytes, that.expectedBytes) && pigeonDeepEquals(identifier, that.identifier) && pigeonDeepEquals(name, that.name) && pigeonDeepEquals(battery, that.battery) && pigeonDeepEquals(status, that.status) && pigeonDeepEquals(candidatesJson, that.candidatesJson) && pigeonDeepEquals(filesJson, that.filesJson) && pigeonDeepEquals(rememberedIdentifier, that.rememberedIdentifier) && pigeonDeepEquals(rememberedName, that.rememberedName) && pigeonDeepEquals(firmwareVersion, that.firmwareVersion) && pigeonDeepEquals(syncStage, that.syncStage);
     }
 
     @Override
     public int hashCode() {
-      Object[] fields = new Object[] {getClass(), connected, authorized, scanning, busy, receiving, receivedBytes, expectedBytes, identifier, name, battery, status, candidatesJson, filesJson};
+      Object[] fields = new Object[] {getClass(), connected, authorized, scanning, busy, receiving, receivedBytes, expectedBytes, identifier, name, battery, status, candidatesJson, filesJson, rememberedIdentifier, rememberedName, firmwareVersion, syncStage};
       return pigeonDeepHashCode(fields);
     }
 
     @Override
     public String toString() {
-      return "DeviceState{" + "connected=" + connected + ", " + "authorized=" + authorized + ", " + "scanning=" + scanning + ", " + "busy=" + busy + ", " + "receiving=" + receiving + ", " + "receivedBytes=" + receivedBytes + ", " + "expectedBytes=" + expectedBytes + ", " + "identifier=" + identifier + ", " + "name=" + name + ", " + "battery=" + battery + ", " + "status=" + status + ", " + "candidatesJson=" + candidatesJson + ", " + "filesJson=" + filesJson + "}";
+      return "DeviceState{" + "connected=" + connected + ", " + "authorized=" + authorized + ", " + "scanning=" + scanning + ", " + "busy=" + busy + ", " + "receiving=" + receiving + ", " + "receivedBytes=" + receivedBytes + ", " + "expectedBytes=" + expectedBytes + ", " + "identifier=" + identifier + ", " + "name=" + name + ", " + "battery=" + battery + ", " + "status=" + status + ", " + "candidatesJson=" + candidatesJson + ", " + "filesJson=" + filesJson + ", " + "rememberedIdentifier=" + rememberedIdentifier + ", " + "rememberedName=" + rememberedName + ", " + "firmwareVersion=" + firmwareVersion + ", " + "syncStage=" + syncStage + "}";
     }
 
     public static final class Builder {
@@ -1052,6 +1095,38 @@ public class RuntimeMessages {
         return this;
       }
 
+      private @Nullable String rememberedIdentifier;
+
+      @CanIgnoreReturnValue
+      public @NonNull Builder setRememberedIdentifier(@Nullable String setterArg) {
+        this.rememberedIdentifier = setterArg;
+        return this;
+      }
+
+      private @Nullable String rememberedName;
+
+      @CanIgnoreReturnValue
+      public @NonNull Builder setRememberedName(@Nullable String setterArg) {
+        this.rememberedName = setterArg;
+        return this;
+      }
+
+      private @Nullable String firmwareVersion;
+
+      @CanIgnoreReturnValue
+      public @NonNull Builder setFirmwareVersion(@Nullable String setterArg) {
+        this.firmwareVersion = setterArg;
+        return this;
+      }
+
+      private @Nullable String syncStage;
+
+      @CanIgnoreReturnValue
+      public @NonNull Builder setSyncStage(@Nullable String setterArg) {
+        this.syncStage = setterArg;
+        return this;
+      }
+
       public @NonNull DeviceState build() {
         DeviceState pigeonReturn = new DeviceState();
         pigeonReturn.setConnected(connected);
@@ -1067,13 +1142,17 @@ public class RuntimeMessages {
         pigeonReturn.setStatus(status);
         pigeonReturn.setCandidatesJson(candidatesJson);
         pigeonReturn.setFilesJson(filesJson);
+        pigeonReturn.setRememberedIdentifier(rememberedIdentifier);
+        pigeonReturn.setRememberedName(rememberedName);
+        pigeonReturn.setFirmwareVersion(firmwareVersion);
+        pigeonReturn.setSyncStage(syncStage);
         return pigeonReturn;
       }
     }
 
     @NonNull
     ArrayList<Object> toList() {
-      ArrayList<Object> toListResult = new ArrayList<>(13);
+      ArrayList<Object> toListResult = new ArrayList<>(17);
       toListResult.add(connected);
       toListResult.add(authorized);
       toListResult.add(scanning);
@@ -1087,6 +1166,10 @@ public class RuntimeMessages {
       toListResult.add(status);
       toListResult.add(candidatesJson);
       toListResult.add(filesJson);
+      toListResult.add(rememberedIdentifier);
+      toListResult.add(rememberedName);
+      toListResult.add(firmwareVersion);
+      toListResult.add(syncStage);
       return toListResult;
     }
 
@@ -1118,6 +1201,14 @@ public class RuntimeMessages {
       pigeonResult.setCandidatesJson((String) candidatesJson);
       Object filesJson = pigeonVar_list.get(12);
       pigeonResult.setFilesJson((String) filesJson);
+      Object rememberedIdentifier = pigeonVar_list.get(13);
+      pigeonResult.setRememberedIdentifier((String) rememberedIdentifier);
+      Object rememberedName = pigeonVar_list.get(14);
+      pigeonResult.setRememberedName((String) rememberedName);
+      Object firmwareVersion = pigeonVar_list.get(15);
+      pigeonResult.setFirmwareVersion((String) firmwareVersion);
+      Object syncStage = pigeonVar_list.get(16);
+      pigeonResult.setSyncStage((String) syncStage);
       return pigeonResult;
     }
   }

@@ -28,6 +28,9 @@ import JwdVtrSDK
     private var scanTimer: Task<Void,Never>?
     private var requestGeneration = 0
     private var autoReconnectPaused = false
+    private var silentDirectScope: String?
+    private var silentScan = false
+    private var requiresUserKey = Set<String>()
     private var identityRead: Task<Void,Never>?
     private var deadline: Task<Void,Never>?
     private var commands: [() -> Void] = []
@@ -68,13 +71,13 @@ import JwdVtrSDK
         sdk.bleConnectDelegate = self; sdk.authDelegate = self; sdk.recordStateDelegate = self
         sdk.batteryDelegate = self; sdk.fileMgrDelegate = self; sdk.deviceInfoDelegate = self
         identifier = store.recorderId; name = store.recorderName
-        if store.preferences.bool(forKey: "recorder.bluetooth_enabled") { initializeBluetooth() }
+        if store.preferences.bool(forKey: "recorder.bluetooth_enabled") && CBManager.authorization == .allowedAlways { initializeBluetooth() }
     }
     private func initializeBluetooth() {
         guard central == nil else { return }
         store.preferences.set(true, forKey: "recorder.bluetooth_enabled")
         central = CBCentralManager(delegate: self, queue: .main,
-            options: [CBCentralManagerOptionRestoreIdentifierKey: "com.teno.recorder"])
+            options: [CBCentralManagerOptionRestoreIdentifierKey: "com.teno.recorder", CBCentralManagerOptionShowPowerAlertKey: false])
     }
     private func timeout(_ message: String, seconds: UInt64 = 20, disconnect: Bool = false) {
         deadline?.cancel()
@@ -87,7 +90,11 @@ import JwdVtrSDK
             if disconnect { disconnectReason = message }
             if phase == "starting" || phase == "stopping" { phase = "interrupted" }
             if receiving || phase == "saving" { syncFailed = true; discardTransfer(); phase = "idle" }
-            if disconnect, let peripheral { central.cancelPeripheralConnection(peripheral) }
+            if disconnect, let peripheral {
+                central.cancelPeripheralConnection(peripheral)
+                // Cancelling a pending CoreBluetooth connection can finish without a delegate callback.
+                if silentDirectScope != nil { disconnected(peripheral,error:nil) }
+            }
         }
     }
     private func send(_ work: @escaping () -> Void) {
@@ -103,13 +110,17 @@ import JwdVtrSDK
         }
     }
     func command(_ requestedAction: DeviceAction, id: String, name: String) async throws {
+        let silent = requestedAction == .discoverSilently
         let reconnectRemembered = requestedAction == .reconnectRemembered
-        let action: DeviceAction = reconnectRemembered ? .connect : requestedAction
+        let action: DeviceAction = (reconnectRemembered || silent) ? .connect : requestedAction
         let remembered = store.recorderId
-        if reconnectRemembered {
-            guard CBManager.authorization == .allowedAlways, UUID(uuidString: remembered) != nil,
+        let scope = store.scope
+        if silent || reconnectRemembered {
+            guard CBManager.authorization == .allowedAlways, silent || UUID(uuidString: remembered) != nil,
                   !autoReconnectPaused, peripheral == nil, !busy,
-                  central?.isScanning != true, !ownership.running else { return }
+                  !receiving, !verifyingTransfer, (!active || phase == "interrupted"),
+                  central?.isScanning != true, !ownership.running, !ownership.requesting,
+                  !requiresUserKey.contains(remembered), !store.removedRecorders.contains(remembered) else { return }
         }
         if action != .disconnect && action != .stop && action != .cancelTransfer {
             guard store.state().signedIn else { throw RuntimeFailure("SIGN_IN", "Sign in to connect your recorder.") }
@@ -143,8 +154,8 @@ import JwdVtrSDK
             guard Date() < until else { throw RuntimeFailure("BLUETOOTH", "Bluetooth is not ready. Allow access and try again.") }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
-        guard generation == requestGeneration, store.state().signedIn else { return }
-        if reconnectRemembered {
+        guard generation == requestGeneration, scope == store.scope, store.state().signedIn else { return }
+        if silent || reconnectRemembered {
             guard central.state == .poweredOn, peripheral == nil, !busy, !central.isScanning,
                   !autoReconnectPaused, store.recorderId == remembered, !ownership.running else { return }
         }
@@ -152,29 +163,26 @@ import JwdVtrSDK
             guard central.state == .poweredOn else { throw RuntimeFailure("BLUETOOTH", "Turn on Bluetooth and allow Teno access in iOS Settings.") }
             guard !connected && !busy else { throw RuntimeFailure("DEVICE_BUSY", "Finish the current device operation first.") }
             autoReconnectPaused = false
-            cancelAutomatic(); automatic = true; candidates.removeAll(); discovered.removeAll(); autoTried.removeAll()
-            restoreCode = nil; disconnectReason = ""
-            preferred = store.recorderId
-            central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey:true])
-            status = "Searching for your JWD recorder"
-            scanTimer = Task { try? await Task.sleep(nanoseconds: 15_000_000_000); if !Task.isCancelled { selectAutomatic() } }
+            beginDiscovery(silent:false)
             return
         }
         if action == .probe || action == .connect {
             guard central.state == .poweredOn else { throw RuntimeFailure("BLUETOOTH", "Turn on Bluetooth and allow Teno access in iOS Settings.") }
-            cancelAutomatic()
             guard !connected && !busy else { throw RuntimeFailure("DEVICE_BUSY", "Disconnect the current recorder first.") }
-            let selected = reconnectRemembered || id.isEmpty ? remembered : id
-            var found = discovered[selected]
+            let selected = reconnectRemembered || silent || id.isEmpty ? remembered : id
+            var found = silent ? nil : discovered[selected]
             if found == nil, let uuid = UUID(uuidString: selected) { found = central.retrievePeripherals(withIdentifiers: [uuid]).first }
+            if silent && found == nil { beginDiscovery(silent:true); return }
             if reconnectRemembered && found == nil { return }
             guard let device = found else { throw RuntimeFailure("DEVICE_NOT_FOUND", "Scan for your recorder again.") }
-            if !reconnectRemembered { autoReconnectPaused = false }
+            cancelAutomatic()
+            if silent { silentDirectScope = scope }
+            if !reconnectRemembered && !silent { autoReconnectPaused = false }
             if action == .connect, !id.isEmpty, candidates[id]?["gatt_status"] as? String == "verified", !ownership.running,
                !store.selectedRecorder.isEmpty && explicitlySelectedHardware.isEmpty { store.selectRecorder("") }
             disconnectReason = ""
             ownership.connectionAttempt(); central.stopScan(); peripheral = device; identifier = selected
-            self.name = reconnectRemembered ? store.recorderName : name.isEmpty ? device.name ?? "Recorder" : name
+            self.name = reconnectRemembered || silent ? store.recorderName : name.isEmpty ? device.name ?? "Recorder" : name
             battery = "Not received"; firmwareVersion = ""; syncFailed = false; cleanupFailed = false
             probeOnly = action == .probe; busy = true; authorized = false; status = "Checking recorder service"
             central.connect(device); timeout("Connection timed out. Check your recorder and try again.", disconnect: true); return
@@ -219,7 +227,23 @@ import JwdVtrSDK
     }
     private func cancelAutomatic() {
         automatic = false; autoProbing = false
+        silentScan = false; silentDirectScope = nil
         autoQueue.removeAll(); scanTimer?.cancel()
+    }
+    private func beginDiscovery(silent: Bool) {
+        cancelAutomatic()
+        automatic = true; silentScan = silent; preferred = store.recorderId
+        candidates.removeAll(); discovered.removeAll(); autoTried.removeAll()
+        restoreCode = nil; disconnectReason = ""
+        central.scanForPeripherals(withServices:nil,options:[CBCentralManagerScanOptionAllowDuplicatesKey:false])
+        status = silent ? "Disconnected" : "Searching for your JWD recorder"
+        let owner = store.scope
+        scanTimer = Task {
+            try? await Task.sleep(nanoseconds:15_000_000_000)
+            guard !Task.isCancelled else { return }
+            guard store.state().signedIn, store.scope == owner else { cancelAccountConnection(); return }
+            selectAutomatic()
+        }
     }
     func cancelAccountConnection() {
         ownership.cancel(); ownershipReconnectPending = false; ownershipSeeking = false
@@ -229,7 +253,7 @@ import JwdVtrSDK
         commands.removeAll(); commandTask?.cancel(); commandTask = nil
         if let device = peripheral { central?.cancelPeripheralConnection(device) }
         peripheral = nil; authorized = false; busy = false; waiting = ""
-        autoReconnectPaused = false; battery = "Not received"; firmwareVersion = ""; syncFailed = false; cleanupFailed = false
+        autoReconnectPaused = false; requiresUserKey.removeAll(); battery = "Not received"; firmwareVersion = ""; syncFailed = false; cleanupFailed = false
         discovered.removeAll(); candidates.removeAll(); disconnectReason = ""; explicitlySelectedHardware = ""; restoreCode = nil
         status = "Sign in to connect your recorder."
     }
@@ -237,11 +261,19 @@ import JwdVtrSDK
         guard store.state().signedIn, automatic, !autoProbing, !busy else { return }
         central.stopScan(); scanTimer?.cancel()
         autoQueue = Self.connectionOrder(Array(candidates.values), previous:preferred)
-        if autoQueue.isEmpty, !preferred.isEmpty, let id = UUID(uuidString: preferred),
+        if silentScan || (!ownership.running && explicitlySelectedHardware.isEmpty) {
+            let excluded = store.removedRecorders.union(silentScan ? requiresUserKey : [])
+            autoQueue = Self.automaticTargets(autoQueue, remembered:preferred, excluding:excluded)
+        } else if autoQueue.isEmpty, !preferred.isEmpty, let id = UUID(uuidString: preferred),
            let device = central.retrievePeripherals(withIdentifiers: [id]).first {
             discovered[preferred] = device; autoQueue = [preferred]
         }
         nextAutomaticProbe()
+    }
+    static func automaticTargets(_ ordered: [String], remembered: String, excluding: Set<String>) -> [String] {
+        let eligible = ordered.filter { !excluding.contains($0) }
+        if !remembered.isEmpty { return eligible.contains(remembered) ? [remembered] : [] }
+        return eligible.count == 1 ? eligible : []
     }
     private func nextAutomaticProbe() {
         guard store.state().signedIn, automatic else { return }
@@ -252,13 +284,14 @@ import JwdVtrSDK
             ownership.connectionAttempt(); autoProbing = true; probeOnly = true; busy = true; authorized = false
             peripheral = device; identifier = id
             let advertisedName = string(candidates[id]?["name"])
-            name = advertisedName.isEmpty ? device.name ?? "JWD recorder" : advertisedName
+            name = advertisedName.isEmpty ? device.name ?? (id == store.recorderId ? store.recorderName : "JWD recorder") : advertisedName
             status = "Verifying recorder protocol"
             central.connect(device)
             timeout("Connection timed out. Wake your recorder and try again.", disconnect: true)
             return
         }
         automatic = false; busy = false
+        if silentScan { silentScan = false; status = "Disconnected"; return }
         if !disconnectReason.isEmpty { status = disconnectReason }
         else if candidates.isEmpty { status = "No JWD recorder found. Wake your recorder and try again." }
         else { status = "Nearby devices found. Check the recorder service." }
@@ -315,6 +348,10 @@ import JwdVtrSDK
         discovered[restored.identifier.uuidString] = restored; peripheral = restored
         identifier = restored.identifier.uuidString; name = restored.name ?? "Recorder"; probeOnly = false
         if restored.state == .connected { verify(restored) }
+        else if restored.state == .connecting {
+            busy = true; silentDirectScope = store.scope
+            timeout("Connection timed out. Check your recorder and try again.",disconnect:true)
+        } else { peripheral = nil }
     }
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard central.isScanning, store.state().signedIn else { return }
@@ -333,6 +370,7 @@ import JwdVtrSDK
         candidate["address"] = id
         if !name.isEmpty || candidate["name"] == nil { candidate["name"] = name }
         candidate["rssi"] = RSSI.intValue == 127 ? -200 : RSSI.intValue
+        if requiresUserKey.contains(id) { candidate["key_rejected"] = true }
         candidate["has_key"] = !((try? store.deviceKey(id)) ?? "").isEmpty; candidates[id] = candidate
     }
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
@@ -359,6 +397,7 @@ import JwdVtrSDK
         var verified = candidates[id] ?? ["address":id]
         verified["name"] = name; verified["gatt_status"] = "verified"; verified.removeValue(forKey:"probe_error")
         verified["has_key"] = !((try? store.deviceKey(id)) ?? "").isEmpty; candidates[id] = verified
+        silentDirectScope = nil
         if automatic && autoProbing {
             autoProbing = false; probeOnly = false
             status = "Connecting automatically"; sdk.onPeripheralConnected(peripheral)
@@ -391,6 +430,9 @@ import JwdVtrSDK
     private func disconnected(_ device: CBPeripheral,error: Error?) {
         guard peripheral?.identifier == device.identifier else { return }
         let continueSelection = automatic && autoProbing
+        let retryDiscovery = silentDirectScope == store.scope && store.state().signedIn
+            && store.recorderId == device.identifier.uuidString && !autoReconnectPaused && central.state == .poweredOn
+        silentDirectScope = nil
         identityRead?.cancel()
         if ["identity_consent","confirm_identity"].contains(waiting) && disconnectReason.isEmpty {
             disconnectReason = "Recorder disconnected before its hardware ID was verified."
@@ -417,16 +459,18 @@ import JwdVtrSDK
             ownershipSeeking = false; startOwnershipScan()
         } else if ownershipReconnectPending {
             ownershipReconnectPending = false; reconnectOwnership(device)
-        } else if continueSelection { nextAutomaticProbe() }
+        } else if retryDiscovery { beginDiscovery(silent:true) }
+        else if continueSelection { nextAutomaticProbe() }
         else if (ownership.running || ownership.requesting) && !ownershipAuthRejected { ownership.fail("Recorder disconnected. Continue the pending operation.") }
         else if disconnectReason.isEmpty, candidates[identifier]?["key_rejected"] as? Bool == true { status = "Device key was rejected. Use the original key; the recorder was not reset." }
         ownershipAuthRejected = false
     }
     func onBleConnected(_ peripheral: CBPeripheral) {
         // Some vendor versions report readiness before the second CCCD completes.
+        let generation = connectionGeneration
         Task {
             for _ in 0..<40 {
-                guard store.state().signedIn, self.peripheral === peripheral, connected else { return }
+                guard generation == connectionGeneration, store.state().signedIn, self.peripheral === peripheral, connected else { return }
                 let notifications = peripheral.services?.flatMap { $0.characteristics ?? [] }.filter { $0.uuid == Self.characteristics[0] || $0.uuid == Self.characteristics[2] } ?? []
                 if notifications.count == 2 && notifications.allSatisfy({ $0.isNotifying }) {
                     if !waiting.isEmpty || authorized { return }
@@ -452,6 +496,7 @@ import JwdVtrSDK
                 }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
+            guard generation == connectionGeneration, self.peripheral === peripheral, connected else { return }
             status = "Recorder notifications are unavailable."; disconnectReason = status; central.cancelPeripheralConnection(peripheral)
         }
     }
@@ -521,7 +566,7 @@ import JwdVtrSDK
     }
     func ownershipReady() {
         deadline?.cancel(); waiting = "state"; authorized = true; busy = true; recordStateKnown = false; status = "Checking recorder status"
-        automatic = false
+        cancelAutomatic(); requiresUserKey.remove(identifier)
         explicitlySelectedHardware = ""
         candidates[identifier]?["key_rejected"] = false
         store.rememberRecorder(identifier,name)
@@ -532,6 +577,7 @@ import JwdVtrSDK
         guard store.state().signedIn, waiting == "auth", connected else { return }
         deadline?.cancel(); waiting = ""; busy = false; authorized = false; cancelAutomatic()
         candidates[identifier]?["key_rejected"] = true
+        requiresUserKey.insert(identifier)
         ownershipAuthRejected = true
         do { try ownership.rejected() } catch { ownership.fail(error.localizedDescription) }
     }

@@ -421,11 +421,12 @@ class _PersonalHomeState extends State<PersonalHome> {
                   : Text(context.strings.selectedCount(selectedCount!)),
               actions: [
                 if (section == 'Home') ...[
-                  if (!widget.model.webExperience)
-                    Tooltip(
-                      message: ui(
-                        context,
-                        widget.model.runtime!.device.authorized ||
+                  Tooltip(
+                    message: ui(
+                      context,
+                      widget.model.webExperience
+                          ? 'Note Halo'
+                          : widget.model.runtime!.device.authorized ||
                                 text(
                                   widget
                                       .model
@@ -433,34 +434,33 @@ class _PersonalHomeState extends State<PersonalHome> {
                                       .device
                                       .rememberedIdentifier,
                                 ).isNotEmpty
-                            ? 'My recorder'
-                            : 'Add recorder',
-                      ),
-                      child: ActionChip(
-                        avatar: Icon(
-                          widget.model.capturing &&
-                                  widget.model.runtime!.capture.source ==
-                                      'device' &&
-                                  !widget.model.syncingRecorder
-                              ? Icons.graphic_eq
-                              : Icons.speaker_phone_outlined,
-                          size: 18,
-                        ),
-                        label: Text(
-                          widget.model.runtime!.device.authorized &&
-                                  RegExp(r'^\d+%').hasMatch(
-                                    widget.model.runtime!.device.battery,
-                                  )
-                              ? widget.model.runtime!.device.battery
-                                        .split('%')
-                                        .first +
-                                    '%'
-                              : '',
-                        ),
-                        onPressed: () =>
-                            push(context, DevicePage(widget.model)),
-                      ),
+                          ? 'My recorder'
+                          : 'Add recorder',
                     ),
+                    child: ActionChip(
+                      avatar: Icon(
+                        widget.model.capturing &&
+                                widget.model.runtime!.capture.source ==
+                                    'device' &&
+                                !widget.model.syncingRecorder
+                            ? Icons.graphic_eq
+                            : Icons.speaker_phone_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        widget.model.runtime!.device.authorized &&
+                                RegExp(
+                                  r'^\d+%',
+                                ).hasMatch(widget.model.runtime!.device.battery)
+                            ? widget.model.runtime!.device.battery
+                                      .split('%')
+                                      .first +
+                                  '%'
+                            : '',
+                      ),
+                      onPressed: () => push(context, DevicePage(widget.model)),
+                    ),
+                  ),
                   CoreAction(Icons.search, 'Search', search),
                   if (!widget.model.webExperience)
                     CoreAction(Icons.mic_none, 'Start recording', record),

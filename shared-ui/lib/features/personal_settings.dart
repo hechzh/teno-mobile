@@ -47,17 +47,14 @@ class PersonalSettings extends StatelessWidget {
         subtitle: const UiText('Teno account'),
         onTap: () => push(context, PersonalAccountPage(model, profile: true)),
       ),
-      settingsGroup(
+      settingsGroup(context, 'Recorder & files'),
+      settingsEntry(
         context,
-        model.webExperience ? 'Files' : 'Recorder & files',
+        model.webExperience ? 'Note Halo' : 'My recorders',
+        Icons.devices_other,
+        () => push(context, DevicePage(model)),
       ),
       if (!model.webExperience) ...[
-        settingsEntry(
-          context,
-          'My recorders',
-          Icons.devices_other,
-          () => push(context, DevicePage(model)),
-        ),
         settingsEntry(
           context,
           'Recorder',

@@ -9,6 +9,7 @@ import '../ui/personal_widgets.dart';
 import 'detail.dart';
 import 'generation_options.dart';
 import 'personal_import.dart';
+import 'note_halo.dart';
 
 Future<void> startPhone(BuildContext context, TenoModel model) async =>
     perform(context, () async {
@@ -106,6 +107,33 @@ Future<void> showRecorder(BuildContext context, TenoModel model) async {
   );
 }
 
+// Only confirmed models use the complete radio name as their serial.
+String recorderSerial(String name) {
+  if (RegExp(r'^VTR7860_(?:[A-Za-z0-9-]+_)*[A-Za-z0-9-]+$').hasMatch(name) ||
+      RegExp(r'^HQ-10_(?:[A-Za-z0-9-]+_)*[A-Za-z0-9]{11}$').hasMatch(name)) {
+    return name;
+  }
+  // Existing hardware families expose a vendor-defined 11-character suffix.
+  return RegExp(r'_([A-Za-z0-9]{11})$').firstMatch(name)?.group(1) ?? '';
+}
+
+String? recorderTransferError(BuildContext context, DeviceState device) {
+  if (device.syncStage == 'cleanup_failed') {
+    return ui(context, 'Could not remove some recorder files');
+  }
+  if (device.syncStage != 'failed') return null;
+  if (device.status.contains('Could not verify the saved recording.')) {
+    return ui(context, 'Could not verify the saved recording.');
+  }
+  final detail = statusText(context, device.status);
+  if (detail.isNotEmpty &&
+      (Localizations.localeOf(context).languageCode != 'zh' ||
+          detail != device.status)) {
+    return detail;
+  }
+  return ui(context, 'Recorder sync interrupted');
+}
+
 class RecorderTransferStatus extends StatelessWidget {
   const RecorderTransferStatus(this.model, {super.key});
   final TenoModel model;
@@ -124,6 +152,13 @@ class RecorderTransferStatus extends StatelessWidget {
               ? 'Could not remove some recorder files'
               : 'Recorder sync interrupted',
           () => push(context, DevicePage(model)),
+          subtitle:
+              !cleanupFailed &&
+                  device.status.contains(
+                    'Could not verify the saved recording.',
+                  )
+              ? 'Could not verify the saved recording.'
+              : null,
         ),
       );
     }
@@ -195,29 +230,14 @@ class _DevicePageState extends State<DevicePage> {
   bool showNearby = false;
   bool startedConnection = false;
   String deviceError = '';
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          model.signedIn &&
-          !model.runtime!.device.authorized &&
-          !model.runtime!.device.connected &&
-          !model.runtime!.device.busy &&
-          !model.runtime!.device.scanning &&
-          text(model.runtime!.device.rememberedIdentifier).isEmpty) {
-        connectAutomatically();
-      }
-    });
-  }
-
+  String syncError = '';
   @override
   void dispose() {
     final device = model.runtime?.device;
     if (startedConnection &&
         device != null &&
         !device.authorized &&
-        (initiating || device.scanning || device.busy || device.connected)) {
+        (device.scanning || device.busy || device.connected)) {
       unawaited(
         model.host
             .controlDevice(DeviceAction.disconnect, '', '')
@@ -234,6 +254,7 @@ class _DevicePageState extends State<DevicePage> {
   }) async {
     if (action == DeviceAction.disconnect || action == DeviceAction.unpair) {
       scanAttempt++;
+      startedConnection = false;
       if (initiating) setState(() => initiating = false);
     }
     if (deviceError.isNotEmpty) setState(() => deviceError = '');
@@ -249,7 +270,15 @@ class _DevicePageState extends State<DevicePage> {
       await model.host.controlDevice(action, id, name);
       return true;
     } catch (e) {
-      if (mounted) setState(() => deviceError = TenoModel.friendly(e));
+      if (mounted) {
+        setState(() {
+          if (action == DeviceAction.sync) {
+            syncError = TenoModel.friendly(e);
+          } else {
+            deviceError = TenoModel.friendly(e);
+          }
+        });
+      }
       return false;
     }
   }
@@ -378,6 +407,7 @@ class _DevicePageState extends State<DevicePage> {
   }
 
   Future<void> sync() async {
+    if (syncError.isNotEmpty) setState(() => syncError = '');
     if (await command(DeviceAction.sync) && mounted) {
       showRecorderHome(context, model);
     }
@@ -393,26 +423,6 @@ class _DevicePageState extends State<DevicePage> {
     if (accepted && mounted && model.runtime?.session.scope == scope) {
       await command(DeviceAction.unpair);
     }
-  }
-
-  Widget recorderIcon(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Center(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: colors.secondaryContainer,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Icon(
-            Icons.speaker_phone_outlined,
-            size: 48,
-            color: colors.onSecondaryContainer,
-          ),
-        ),
-      ),
-    );
   }
 
   List<Widget> connectionHelp(DeviceState device, {required bool remembered}) {
@@ -453,13 +463,13 @@ class _DevicePageState extends State<DevicePage> {
           icon: const Icon(Icons.bluetooth_connected),
           label: const UiText('Authorize this recorder'),
         ),
-      if (connecting) ...[
+      if (connecting && startedConnection) ...[
         const LinearProgressIndicator(minHeight: 3),
         TextButton(
           onPressed: () => command(DeviceAction.disconnect),
           child: const UiText('Cancel connection'),
         ),
-      ] else if (!device.connected) ...[
+      ] else if (!connecting && !device.connected) ...[
         FilledButton(
           onPressed: remembered
               ? () => command(
@@ -468,7 +478,13 @@ class _DevicePageState extends State<DevicePage> {
                   name: text(device.rememberedName),
                 )
               : connectAutomatically,
-          child: UiText(remembered ? 'Reconnect recorder' : 'Retry connection'),
+          child: UiText(
+            remembered
+                ? 'Reconnect recorder'
+                : startedConnection
+                ? 'Retry connection'
+                : 'Scan for recorders',
+          ),
         ),
         if (remembered)
           TextButton(
@@ -481,7 +497,7 @@ class _DevicePageState extends State<DevicePage> {
                 connectAutomatically(DeviceAction.compatibilityScan),
             child: const UiText('Compatibility scan'),
           ),
-      ] else
+      ] else if (startedConnection)
         TextButton(
           onPressed: () => command(DeviceAction.disconnect),
           child: const UiText('Disconnect'),
@@ -547,17 +563,18 @@ class _DevicePageState extends State<DevicePage> {
           child: Center(child: UiText('Sign in to continue.')),
         );
       }
+      if (model.webExperience) return RecorderProductPage(model: model);
       final device = model.runtime!.device;
       final remembered = text(device.rememberedIdentifier).isNotEmpty;
       final known = remembered || device.authorized;
-      final name = device.authorized
+      final sameDevice = device.identifier == device.rememberedIdentifier;
+      final name = device.authorized && device.name.isNotEmpty
           ? device.name
-          : text(device.rememberedName);
-      // The JWD SDK treats an 11-character suffix following an underscore as the serial.
-      final nameParts = name.split('_');
-      final serial = nameParts.length > 1 && nameParts.last.length == 11
-          ? nameParts.last
+          : !device.authorized || sameDevice
+          ? text(device.rememberedName)
           : '';
+      final serial = recorderSerial(name);
+      final failure = recorderTransferError(context, device);
       final busy = initiating || device.busy || device.scanning;
       final canManage =
           !busy &&
@@ -565,25 +582,17 @@ class _DevicePageState extends State<DevicePage> {
       final canTransfer = device.authorized && !busy && !model.capturing;
       final status = deviceError.isNotEmpty
           ? statusText(context, deviceError)
-          : device.authorized &&
-                !busy &&
-                !const ['failed', 'cleanup_failed'].contains(device.syncStage)
+          : device.authorized
           ? ui(context, 'Recorder connected')
-          : statusText(context, device.status);
+          : startedConnection && failure == null
+          ? statusText(context, device.status)
+          : ui(context, 'Recorder not connected');
       return PageFrame(
-        title: known ? 'My recorder' : 'Add recorder',
+        title: 'Note Halo',
         child: ListView(
           padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
           children: [
-            recorderIcon(context),
-            const SizedBox(height: 12),
-            Text(
-              known
-                  ? (name.isEmpty ? ui(context, 'Recorder') : name)
-                  : ui(context, 'Wake your recorder'),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            NoteHaloImage(server: model.runtime!.session.server),
             if (!known)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -618,9 +627,7 @@ class _DevicePageState extends State<DevicePage> {
                 Icons.numbers,
                 'Serial number',
                 null,
-                trailing: Text(
-                  serial.isEmpty ? ui(context, 'Not received') : serial,
-                ),
+                subtitle: serial.isEmpty ? 'Not available yet' : serial,
               ),
               MenuRow(
                 Icons.system_update_outlined,
@@ -631,6 +638,9 @@ class _DevicePageState extends State<DevicePage> {
                 Icons.sync,
                 'Sync recordings to this phone',
                 canTransfer ? sync : null,
+                subtitle: syncError.isNotEmpty
+                    ? statusText(context, syncError)
+                    : failure,
                 trailing: Icon(
                   Icons.chevron_right,
                   color: canTransfer

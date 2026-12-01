@@ -94,7 +94,7 @@ import UIKit
         }
     }
     func controlDevice(action: DeviceAction,identifier: String,name: String) async throws {
-        if action == .reconnectRemembered && (phone.active || switching) { return }
+        if (action == .reconnectRemembered || action == .discoverSilently) && (phone.active || switching) { return }
         if action != .disconnect && action != .stop && action != .cancelTransfer { try signedIn() }
         if action == .start {
             try signedIn()

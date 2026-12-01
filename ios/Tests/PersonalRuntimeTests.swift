@@ -138,6 +138,27 @@ final class PersonalRuntimeTests: XCTestCase {
         for prefix in ["PKT","N10","HV0","HQ24"] { XCTAssertTrue(JwdRecorder.candidateName(prefix + "_1234")) }
         XCTAssertTrue(JwdRecorder.candidateName("HQ-10_P_909DBB57")); XCTAssertFalse(JwdRecorder.candidateName("AirPods"))
     }
+    @MainActor func testSilentRecorderDiscoveryOnlySelectsUniqueOrRememberedTarget() {
+        XCTAssertEqual(JwdRecorder.automaticTargets([],remembered:"",excluding:[]),[])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one"],remembered:"",excluding:[]),["one"])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one","two"],remembered:"",excluding:[]),[])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one","two"],remembered:"two",excluding:[]),["two"])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one"],remembered:"missing",excluding:[]),[])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one"],remembered:"",excluding:["one"]),[])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one","two"],remembered:"one",excluding:["one"]),[])
+    }
+    @MainActor func testUnpairedRecorderStaysExcludedUntilAddedAgainByItsOwner() throws {
+        let (store,_) = try fixture()
+        let id = UUID().uuidString
+        store.identity("first","one")
+        store.rememberRecorder(id,"VTR7860_P_D2A79E02")
+        store.removeLocalRecorder()
+        XCTAssertEqual(store.recorderId,""); XCTAssertTrue(store.removedRecorders.contains(id))
+        store.identity("second","two"); XCTAssertFalse(store.removedRecorders.contains(id))
+        store.identity("first","one"); XCTAssertTrue(store.removedRecorders.contains(id))
+        store.rememberRecorder(id,"VTR7860_P_D2A79E02")
+        XCTAssertFalse(store.removedRecorders.contains(id)); XCTAssertEqual(store.recorderName,"VTR7860_P_D2A79E02")
+    }
     @MainActor func testDocumentsRemainFilesAndLocalDraftsStayAccountScoped() throws {
         let (store,_) = try fixture()
         XCTAssertEqual(NativeImportCoordinator.kind("pdf"),"file"); XCTAssertNil(NativeImportCoordinator.kind("exe"))

@@ -1268,5 +1268,8 @@
   "recorderCleanup": "Removing saved recording from recorder",
   "recorderCleanupFailed": "Could not remove some recorder files",
   "recorderRemoveBusy": "Finish recording and syncing before removing this recorder.",
-  "recorderRemoveError": "Could not remove the recorder. Try again."
+  "recorderRemoveError": "Could not remove the recorder. Try again.",
+  "recorderWebConnect": "Use the Teno mobile app to connect and sync your recorder.",
+  "recorderUnreportedSerial": "Not available yet",
+  "recorderLocalVerifyFailed": "Could not verify the saved recording."
 }

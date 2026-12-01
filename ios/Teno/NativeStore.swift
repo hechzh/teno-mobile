@@ -157,8 +157,16 @@ final class KeyVault {
     var recorderName: String { preferences.string(forKey:"recorder.name." + scope) ?? "Recorder" }
     var selectedRecorder: String { preferences.string(forKey:"recorder.selected." + scope) ?? "" }
     func selectRecorder(_ hardware: String) { preferences.set(hardware,forKey:"recorder.selected." + scope); preferences.set("",forKey:"recorder.id." + scope) }
-    func rememberRecorder(_ id: String, _ name: String) { preferences.set(id,forKey:"recorder.id." + scope); preferences.set(name,forKey:"recorder.name." + scope) }
+    private var removedRecordersKey: String { "recorder.manually_removed." + scope }
+    var removedRecorders: Set<String> { Set(preferences.stringArray(forKey:removedRecordersKey) ?? []) }
+    func rememberRecorder(_ id: String, _ name: String) {
+        preferences.set(id,forKey:"recorder.id." + scope); preferences.set(name,forKey:"recorder.name." + scope)
+        if removedRecorders.contains(id) {
+            preferences.set(Array(removedRecorders.subtracting([id])),forKey:removedRecordersKey)
+        }
+    }
     func removeLocalRecorder() {
+        if !recorderId.isEmpty { preferences.set(Array(removedRecorders.union([recorderId])),forKey:removedRecordersKey) }
         preferences.set("",forKey:"recorder.id." + scope)
         preferences.removeObject(forKey:"recorder.name." + scope)
         preferences.removeObject(forKey:"recorder.selected." + scope)
@@ -168,6 +176,7 @@ final class KeyVault {
     func forgetRecorder(_ id: String) throws {
         preferences.removeObject(forKey:"recorder.direct_verified." + scope + "." + id)
         try vault.set("device." + scope + "." + id,nil); try recorderIdentity(id,[:])
+        if !id.isEmpty { preferences.set(Array(removedRecorders.union([id])),forKey:removedRecordersKey) }
         preferences.set(true,forKey:"recorder.revoked." + scope + "." + id)
         preferences.set("",forKey:"recorder.id." + scope); preferences.removeObject(forKey:"recorder.selected." + scope)
     }

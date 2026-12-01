@@ -1097,5 +1097,8 @@ String lookupUiMessage(AppLocalizations l, String source) => switch (source) {
   "Could not remove some recorder files" => l.recorderCleanupFailed,
   "Finish recording and syncing before removing this recorder." => l.recorderRemoveBusy,
   "Could not remove the recorder. Try again." => l.recorderRemoveError,
+  "Use the Teno mobile app to connect and sync your recorder." => l.recorderWebConnect,
+  "Not available yet" => l.recorderUnreportedSerial,
+  "Could not verify the saved recording." => l.recorderLocalVerifyFailed,
   _ => source,
 };

@@ -32,14 +32,16 @@ class _TenoAppState extends State<TenoApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    widget.model.setRecorderForeground(
+      lifecycle == null || lifecycle == AppLifecycleState.resumed,
+    );
     if (widget.initialize) unawaited(widget.model.initialize());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      unawaited(widget.model.reconnectRememberedRecorder());
-    }
+    widget.model.setRecorderForeground(state == AppLifecycleState.resumed);
   }
 
   @override

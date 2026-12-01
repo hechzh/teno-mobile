@@ -210,6 +210,7 @@ enum DeviceAction: Int, CaseIterable {
   case cancelTransfer = 11
   case reconnectRemembered = 12
   case unpair = 13
+  case discoverSilently = 14
 }
 
 enum PlaybackAction: Int, CaseIterable {

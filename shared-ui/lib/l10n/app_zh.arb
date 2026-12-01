@@ -1167,5 +1167,8 @@
   "recorderCleanup": "正在清理卡内已保存的录音",
   "recorderCleanupFailed": "部分录音未能从录音卡删除",
   "recorderRemoveBusy": "请先完成录音和同步，再解绑设备。",
-  "recorderRemoveError": "无法解绑录音卡，请重试。"
+  "recorderRemoveError": "无法解绑录音卡，请重试。",
+  "recorderWebConnect": "请在 Teno 手机 App 中连接并同步录音器。",
+  "recorderUnreportedSerial": "暂未获取",
+  "recorderLocalVerifyFailed": "录音文件校验失败。"
 }

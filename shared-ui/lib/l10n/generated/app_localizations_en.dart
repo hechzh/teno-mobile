@@ -3691,4 +3691,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recorderRemoveError => 'Could not remove the recorder. Try again.';
+
+  @override
+  String get recorderWebConnect =>
+      'Use the Teno mobile app to connect and sync your recorder.';
+
+  @override
+  String get recorderUnreportedSerial => 'Not available yet';
+
+  @override
+  String get recorderLocalVerifyFailed =>
+      'Could not verify the saved recording.';
 }

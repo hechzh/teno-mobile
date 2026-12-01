@@ -162,21 +162,47 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
     notifyListeners();
   }
 
-  Future<void> reconnectRememberedRecorder() async {
+  Timer? _recorderDiscoveryTimer;
+  bool _recorderForeground = false;
+  String? _recorderRequestScope;
+
+  void setRecorderForeground(bool active) {
+    if (webExperience || _disposed || active == _recorderForeground) return;
+    _recorderForeground = active;
+    _scheduleRecorderDiscovery();
+  }
+
+  void _scheduleRecorderDiscovery() {
+    _recorderDiscoveryTimer?.cancel();
+    if (!_recorderForeground || !signedIn || webExperience) return;
+    unawaited(_discoverRecorder());
+    _recorderDiscoveryTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      unawaited(_discoverRecorder());
+    });
+  }
+
+  Future<void> _discoverRecorder() async {
     final device = runtime?.device;
+    final scope = runtime?.session.scope;
     if (_disposed ||
-        webExperience ||
+        !_recorderForeground ||
         !signedIn ||
+        scope == null ||
+        _recorderRequestScope == scope ||
         device == null ||
-        text(device.rememberedIdentifier).isEmpty ||
         device.connected ||
         device.busy ||
-        device.scanning)
+        device.scanning ||
+        syncingRecorder ||
+        capturing)
       return;
+    _recorderRequestScope = scope;
     try {
-      await host.controlDevice(DeviceAction.reconnectRemembered, '', '');
+      await host.controlDevice(DeviceAction.discoverSilently, '', '');
     } catch (_) {
-      // The device page remains available for an explicit connection.
+      // Manual connection remains available in the device page.
+    } finally {
+      if (_recorderRequestScope == scope) _recorderRequestScope = null;
     }
   }
 
@@ -230,7 +256,10 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
     }
     runtime = state;
     notifyListeners();
-    if (accountChanged) unawaited(reconnectRememberedRecorder());
+    if (accountChanged ||
+        previous?.session.signedIn != state.session.signedIn) {
+      _scheduleRecorderDiscovery();
+    }
   }
 
   final Map<String, Future<Json>> _generations = {};
@@ -392,6 +421,7 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
   void dispose() {
     _disposed = true;
     _processingTimer?.cancel();
+    _recorderDiscoveryTimer?.cancel();
     RuntimeEvents.setUp(null);
     super.dispose();
   }
