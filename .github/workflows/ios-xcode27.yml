@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Scan source and history
         run: python3 scripts/secret_audit.py --history
       - name: Select Xcode 26+ toolchain
@@ -99,6 +100,23 @@ jobs:
         run: |
           python3 scripts/secret_audit.py --artifact ios/build/handoff/${{ steps.identity.outputs.source_name }}.zip
           python3 scripts/secret_audit.py --artifact ios/build/${{ steps.identity.outputs.ipa_name }}
+      - name: Archive candidate delivery files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Teno-iOS-candidate
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            ios/build/handoff/*.zip
+            ios/build/*.ipa
+            ios/build/screenshots/01-login.png
+            ios/build/screenshots/flutter/primary-template-picker-zh.png
+            ios/build/screenshots/flutter/note-tabs-zh.png
+            ios/build/screenshots/flutter/workspace-home-zh.png
+            ios/build/toolchain.json
+            ios/build/ci-xcode-version.txt
+            ios/INSTALL.txt
+            ios/PREVIEW-RELEASE.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

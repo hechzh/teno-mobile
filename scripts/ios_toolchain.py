@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 APPLICATIONS = Path('/Applications')
-MINIMUM_XCODE_MAJOR = 26
+MINIMUM_XCODE_MAJOR = 27
 PREFERRED_XCODE_MAJOR = 27
 MINIMUM_IOS_SDK_MAJOR = 26
 

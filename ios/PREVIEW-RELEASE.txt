@@ -1,0 +1,3 @@
+TENO iOS 1.0 / Build30
+采用的 Web 界面提交 2f158a4560f125854dcb35d5ac62ed6886d26fdf。
+内部候选，使用 Xcode 27 构建。
