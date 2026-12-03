@@ -1,9 +1,13 @@
 import 'dart:async';
+
 import '../core/calendar_view.dart';
 import 'routes/personal_ask.dart';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../core/model.dart';
+import '../ui/jwd_simulation.dart';
 import '../ui/widgets.dart';
 import '../ui/personal_widgets.dart';
 import 'routes/personal_library.dart';
@@ -54,6 +58,7 @@ class PersonalSettings extends StatelessWidget {
         Icons.devices_other,
         () => push(context, DevicePage(model)),
       ),
+      if (model.webExperience) JwdSimulationControl(model),
       if (!model.webExperience) ...[
         settingsEntry(
           context,
@@ -877,9 +882,8 @@ class _PersonalCalendarPageState extends State<PersonalCalendarPage> {
                                     ),
                                     if (group.key.month != selected.month)
                                       Text(
-                                        DateFormat.MMM(
-                                          locale,
-                                        ).format(group.key),
+                                        DateFormat.MMM(locale)
+                                            .format(group.key),
                                         style: TextStyle(
                                           fontSize: 10,
                                           color: subtle(context),

@@ -118,6 +118,9 @@
           };
         } catch (_) { /* Restricted browsers keep the account-scoped in-tab cache. */ }
       }
+      const simulation = options.jwdSimulation ?? (new URLSearchParams(globalThis.location?.search).get('jwd') === 'sim');
+      this.simulator = simulation ? new (options.simulatorClass || globalThis.TenoJwdSimulator)(
+        () => this.emit(), {autoConnect: true}) : null;
       this.session = null; this.epoch = 0; this.sequence = 0; this.drafts = [];
       this.controllers = new Set(); this.uploads = new Map(); this.settings = {};
       this.player = {ready: false, playing: false, positionMs: 0, durationMs: 0, speed: 1, mediaId: '', error: ''};
@@ -127,11 +130,12 @@
     }
     listen(listener) { this.listeners.push(listener); }
     view() {
-      return {sequence: ++this.sequence, session: {
+      const sim = this.session && this.simulator ? this.simulator.view() : null;
+      return {device: sim?.device, capture: sim?.capture, sequence: ++this.sequence, session: {
         signedIn: !!this.session, username: this.session?.username || '',
         scope: this.session?.id || 'signed-out', server: this.origin,
       }, playback: this.player,
-      drafts: this.drafts.map(({blob, scope, ...safe}) => ({...safe, processing: this.processing(safe)})),
+      drafts: [...(sim?.drafts || []), ...this.drafts.map(({blob, scope, ...safe}) => ({...safe, processing: this.processing(safe)}))],
       uploadStatus: this.uploads.size ? 'Uploading · Keep this tab open' : ''};
     }
     outputLanguage() {
@@ -310,6 +314,7 @@
     async snapshot() {
       if (this.session && !this.validated) {
         const me = await this.request({method: 'GET', path: '/api/v1/me'});
+        if (this.session.id !== me.id) this.simulator?.reset();
         this.session = {...this.session, id: me.id, username: me.username};
         this.validated = true; this.persist();
         await this.loadDrafts();
@@ -333,6 +338,7 @@
       this.emit(); return {};
     }
     clear() {
+      this.simulator?.reset();
       this.invalidateCache();
       ++this.epoch; for (const c of this.controllers) c.abort();
       for (const c of this.uploads.values()) c.abort();
@@ -509,6 +515,35 @@
       return {};
     }
     async call(method, args) {
+      if (method === 'jwd_mode') {
+        const url = new URL(location.href);
+        if (args.enabled) url.searchParams.set('jwd', 'sim'); else url.searchParams.delete('jwd');
+        location.replace(url.href);
+        return {};
+      }
+      if (this.simulator) {
+        const sim = this.simulator;
+        if (method === 'jwd_debug' || method === 'jwd_control' || method === 'jwd_notes') {
+          this.check(this.epoch);
+          if (method === 'jwd_debug') return sim.debug(args.action);
+          if (method === 'jwd_control') return sim.control(args.action, args.id);
+          if (sim.capture?.file.id === args.id) sim.capture.notes = args.notes;
+          return {};
+        }
+        if (method === 'request' && /^\/api\/v1\/recorders(?:[/?]|$)/.test(args.path)) {
+          this.check(this.epoch);
+          if (args.path === '/api/v1/recorders/prepare' || args.method === 'GET') return {items: []};
+          throw new Error('Device registration is unavailable in the simulator.');
+        }
+        if (method === 'note_template' && sim.capture && args.id === sim.capture.file.id) {
+          if (args.template_id != null) sim.capture.options = {...args};
+          return sim.capture.options;
+        }
+        if (typeof args.id === 'string' && args.id.startsWith('jwd-sim-')) {
+          if (method === 'deleteLocal') { sim.saved = sim.saved.filter(f => f.id !== args.id); this.emit(); return {}; }
+          throw new Error('Simulated recordings stay in this tab.');
+        }
+      }
       switch (method) {
         case 'snapshot': return this.snapshot();
         case 'interface_locale': {

@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:js_interop';
+
 import 'package:teno_mobile/core/model.dart';
 import 'package:teno_mobile/platform/runtime.g.dart';
+
 import 'content_fonts.dart';
 
 @JS('tenoWeb.call')
@@ -45,6 +47,7 @@ class WebRuntime extends RuntimeHost {
   RuntimeState state(String value) {
     final data = object(jsonDecode(value));
     final session = object(data['session']), player = object(data['playback']);
+    final device = object(data['device']), capture = object(data['capture']);
     return RuntimeState(
       sequence: (data['sequence'] as num).toInt(),
       networkAvailable: _networkAvailable,
@@ -58,29 +61,33 @@ class WebRuntime extends RuntimeHost {
         optionsSet: true,
       ),
       capture: CaptureState(
-        source: '',
-        phase: 'idle',
-        elapsedMs: 0,
-        localId: '',
+        source: text(capture['source']),
+        phase: capture['phase']?.toString() ?? 'idle',
+        elapsedMs: (capture['elapsedMs'] as num? ?? 0).toInt(),
+        localId: text(capture['localId']),
         status: '',
         partial: '',
         segmentsJson: '[]',
-        notes: '',
+        notes: text(capture['notes']),
       ),
       device: DeviceState(
-        connected: false,
-        authorized: false,
-        scanning: false,
-        busy: false,
-        receiving: false,
-        receivedBytes: 0,
-        expectedBytes: 0,
-        identifier: '',
-        name: '',
-        battery: '',
-        status: '',
-        candidatesJson: '[]',
-        filesJson: '[]',
+        connected: device['connected'] == true,
+        authorized: device['authorized'] == true,
+        scanning: device['scanning'] == true,
+        busy: device['busy'] == true,
+        receiving: device['receiving'] == true,
+        receivedBytes: (device['receivedBytes'] as num? ?? 0).toInt(),
+        expectedBytes: (device['expectedBytes'] as num? ?? 0).toInt(),
+        identifier: text(device['identifier']),
+        name: text(device['name']),
+        battery: text(device['battery']),
+        status: text(device['status']),
+        candidatesJson: jsonEncode(device['candidates'] ?? []),
+        filesJson: jsonEncode(device['files'] ?? []),
+        rememberedName: text(device['rememberedName']),
+        rememberedIdentifier: text(device['rememberedIdentifier']),
+        firmwareVersion: text(device['firmwareVersion']),
+        syncStage: text(device['syncStage']),
       ),
       playback: PlaybackState(
         ready: player['ready'] == true,
@@ -97,6 +104,30 @@ class WebRuntime extends RuntimeHost {
           ? 'mcp:$initialFragment'
           : '',
     );
+  }
+
+  @override
+  Future<void> controlDevice(
+    DeviceAction action,
+    String identifier,
+    String name,
+  ) async {
+    await call('jwd_control', {'action': action.name, 'id': identifier});
+  }
+
+  @override
+  Future<void> bindDevice(
+    String identifier,
+    String name,
+    String key,
+    bool createNew,
+  ) async {
+    await call('jwd_control', {'action': 'connect', 'id': identifier});
+  }
+
+  @override
+  Future<void> saveNotes(String localId, String notes) async {
+    await call('jwd_notes', {'id': localId, 'notes': notes});
   }
 
   @override

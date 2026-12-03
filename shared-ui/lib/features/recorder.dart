@@ -1,8 +1,12 @@
 import '../l10n/ui_strings.dart';
+
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import '../core/model.dart';
+import '../ui/jwd_simulation.dart';
 import '../platform/runtime.g.dart';
 import '../ui/widgets.dart';
 import '../ui/personal_widgets.dart';
@@ -38,6 +42,10 @@ Future<void> requestRecording(BuildContext context, TenoModel model) async {
       model.changed(await model.host.snapshot());
       if (context.mounted) await showRecorder(context, model);
     });
+  }
+  if (model.simulatesRecorder) {
+    await push(context, DevicePage(model));
+    return;
   }
   final choice = await showModalBottomSheet<bool>(
     context: context,
@@ -296,9 +304,10 @@ class _DevicePageState extends State<DevicePage> {
     try {
       // Prepare the existing device key. Previously saved connections can work offline.
       try {
-        await model
-            .api('POST', '/api/v1/recorders/prepare', {})
-            .timeout(const Duration(seconds: 2));
+        if (!model.simulatesRecorder)
+          await model
+              .api('POST', '/api/v1/recorders/prepare', {})
+              .timeout(const Duration(seconds: 2));
       } catch (_) {}
       if (!mounted ||
           attempt != scanAttempt ||
@@ -563,7 +572,8 @@ class _DevicePageState extends State<DevicePage> {
           child: Center(child: UiText('Sign in to continue.')),
         );
       }
-      if (model.webExperience) return RecorderProductPage(model: model);
+      if (model.webExperience && !model.simulatesRecorder)
+        return RecorderProductPage(model: model);
       final device = model.runtime!.device;
       final remembered = text(device.rememberedIdentifier).isNotEmpty;
       final known = remembered || device.authorized;
@@ -592,6 +602,7 @@ class _DevicePageState extends State<DevicePage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
           children: [
+            if (model.simulatesRecorder) JwdSimulationControl(model),
             NoteHaloImage(server: model.runtime!.session.server),
             if (!known)
               const Padding(
@@ -663,7 +674,7 @@ class _DevicePageState extends State<DevicePage> {
                 onPressed: canManage ? unpair : null,
                 child: const UiText('Unpair recorder'),
               ),
-            ] else
+            ] else if (!model.webExperience)
               TextButton(
                 onPressed: () => startPhone(context, model),
                 child: const UiText('Record with phone'),
@@ -881,9 +892,9 @@ class _RecorderSheetState extends State<RecorderSheet> {
                       side: BorderSide(
                         color: Theme.of(context).colorScheme.outlineVariant,
                       ),
-                      backgroundColor: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerLowest,
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerLowest,
                     ),
                     onPressed: active ? () => control(false) : null,
                     child: UiText(c.phase == 'paused' ? 'Resume' : 'Pause'),
@@ -904,9 +915,9 @@ class _RecorderSheetState extends State<RecorderSheet> {
                       side: BorderSide(
                         color: Theme.of(context).colorScheme.outlineVariant,
                       ),
-                      backgroundColor: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerLowest,
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerLowest,
                     ),
                     onPressed: active ? () => control(true) : null,
                     child: const UiText('Stop'),
@@ -1013,9 +1024,9 @@ class _RecorderSheetState extends State<RecorderSheet> {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.outlineVariant,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .outlineVariant,
                                       ),
                                     ),
                                     child: Icon(

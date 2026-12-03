@@ -1,6 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../core/model.dart';
+import '../ui/jwd_simulation.dart';
 import '../l10n/ui_strings.dart';
 import '../ui/widgets.dart';
 import '../ui/personal_widgets.dart';
@@ -364,9 +367,9 @@ class _PersonalHomeState extends State<PersonalHome> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 selected: section == row.$1,
-                selectedTileColor: Theme.of(
-                  context,
-                ).colorScheme.secondaryContainer,
+                selectedTileColor: Theme.of(context)
+                    .colorScheme
+                    .secondaryContainer,
                 leading: Icon(row.$2, size: 22),
                 title: UiText(row.$1 == 'Ask Teno' ? 'Assistant' : row.$1),
                 onTap: () => navigate(row.$1),
@@ -379,9 +382,9 @@ class _PersonalHomeState extends State<PersonalHome> {
               leading: const Icon(Icons.settings_outlined),
               title: const UiText('Settings'),
               selected: section == 'Settings',
-              selectedTileColor: Theme.of(
-                context,
-              ).colorScheme.secondaryContainer,
+              selectedTileColor: Theme.of(context)
+                  .colorScheme
+                  .secondaryContainer,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -424,7 +427,8 @@ class _PersonalHomeState extends State<PersonalHome> {
                   Tooltip(
                     message: ui(
                       context,
-                      widget.model.webExperience
+                      widget.model.webExperience &&
+                              !widget.model.simulatesRecorder
                           ? 'Note Halo'
                           : widget.model.runtime!.device.authorized ||
                                 text(
@@ -462,7 +466,8 @@ class _PersonalHomeState extends State<PersonalHome> {
                     ),
                   ),
                   CoreAction(Icons.search, 'Search', search),
-                  if (!widget.model.webExperience)
+                  if (!widget.model.webExperience ||
+                      widget.model.simulatesRecorder)
                     CoreAction(Icons.mic_none, 'Start recording', record),
                 ],
                 if (section == 'Library' && selectedCount == null) ...[
@@ -584,7 +589,7 @@ class _PersonalHomeState extends State<PersonalHome> {
                 : 'network',
           },
       },
-      offlineRecorder
+      offlineRecorder || draft['simulated'] == true
           ? null
           : () => push(context, PersonalLocalPage(model, text(draft['id']))),
     );
@@ -615,7 +620,9 @@ class _PersonalHomeState extends State<PersonalHome> {
         children: [
           if (loading) const LinearProgressIndicator(minHeight: 2),
           if (error.isNotEmpty) ErrorNotice(error, retry: load),
-          if (!model.webExperience) RecorderTransferStatus(model),
+          if (model.simulatesRecorder) JwdSimulationControl(model),
+          if (!model.webExperience || model.simulatesRecorder)
+            RecorderTransferStatus(model),
           Row(
             children: [
               Expanded(child: heading('Folders')),
@@ -688,7 +695,7 @@ class _PersonalHomeState extends State<PersonalHome> {
               ),
             ],
           ),
-          if (!model.webExperience &&
+          if ((!model.webExperience || model.simulatesRecorder) &&
               model.capturing &&
               (!model.syncingRecorder ||
                   model.runtime!.capture.source != 'device'))

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+
 import '../platform/runtime.g.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -50,11 +52,15 @@ String dateLabel(Object? value) {
 }
 
 class TenoModel extends ChangeNotifier implements RuntimeEvents {
-  TenoModel({RuntimeHost? host, this.webExperience = false})
-    : host = host ?? RuntimeHost();
+  TenoModel({
+    RuntimeHost? host,
+    this.webExperience = false,
+    this.simulatesRecorder = false,
+  }) : host = host ?? RuntimeHost();
   final RuntimeHost host;
   // Opt-in only for the independent browser host. Native behavior stays unchanged.
   final bool webExperience;
+  final bool simulatesRecorder;
   RuntimeState? runtime;
   List<Json> recordings = [], folders = [];
   Json capabilities = {}, personalSettings = {};
@@ -167,14 +173,20 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
   String? _recorderRequestScope;
 
   void setRecorderForeground(bool active) {
-    if (webExperience || _disposed || active == _recorderForeground) return;
+    if ((webExperience && !simulatesRecorder) ||
+        _disposed ||
+        active == _recorderForeground)
+      return;
     _recorderForeground = active;
     _scheduleRecorderDiscovery();
   }
 
   void _scheduleRecorderDiscovery() {
     _recorderDiscoveryTimer?.cancel();
-    if (!_recorderForeground || !signedIn || webExperience) return;
+    if (!_recorderForeground ||
+        !signedIn ||
+        (webExperience && !simulatesRecorder))
+      return;
     unawaited(_discoverRecorder());
     _recorderDiscoveryTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       unawaited(_discoverRecorder());
@@ -385,8 +397,7 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
   static String friendly(Object error) {
     if (error is PlatformException) {
       final stable = switch (error.code.toUpperCase()) {
-        'INVALID_CREDENTIALS' =>
-          'Invalid username or password. Check your Teno account and try again.',
+        'INVALID_CREDENTIALS' => 'Invalid username or password. Check your Teno account and try again.',
         'UNAUTHORIZED' ||
         'AUTH_EXPIRED' ||
         'HTTP_401' => 'Your session expired. Sign in again.',
