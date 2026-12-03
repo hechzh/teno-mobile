@@ -367,9 +367,9 @@ class _PersonalHomeState extends State<PersonalHome> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 selected: section == row.$1,
-                selectedTileColor: Theme.of(context)
-                    .colorScheme
-                    .secondaryContainer,
+                selectedTileColor: Theme.of(
+                  context,
+                ).colorScheme.secondaryContainer,
                 leading: Icon(row.$2, size: 22),
                 title: UiText(row.$1 == 'Ask Teno' ? 'Assistant' : row.$1),
                 onTap: () => navigate(row.$1),
@@ -382,9 +382,9 @@ class _PersonalHomeState extends State<PersonalHome> {
               leading: const Icon(Icons.settings_outlined),
               title: const UiText('Settings'),
               selected: section == 'Settings',
-              selectedTileColor: Theme.of(context)
-                  .colorScheme
-                  .secondaryContainer,
+              selectedTileColor: Theme.of(
+                context,
+              ).colorScheme.secondaryContainer,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -460,6 +460,8 @@ class _PersonalHomeState extends State<PersonalHome> {
                                       .split('%')
                                       .first +
                                   '%'
+                            : widget.model.simulatesRecorder
+                            ? 'JWD'
                             : '',
                       ),
                       onPressed: () => push(context, DevicePage(widget.model)),
