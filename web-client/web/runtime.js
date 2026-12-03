@@ -118,7 +118,8 @@
           };
         } catch (_) { /* Restricted browsers keep the account-scoped in-tab cache. */ }
       }
-      const simulation = options.jwdSimulation ?? (new URLSearchParams(globalThis.location?.search).get('jwd') === 'sim');
+      const query = globalThis.location?.search;
+      const simulation = options.jwdSimulation ?? (query && new URLSearchParams(query).get('jwd') === 'sim');
       this.simulator = simulation ? new (options.simulatorClass || globalThis.TenoJwdSimulator)(
         () => this.emit(), {autoConnect: true}) : null;
       this.session = null; this.epoch = 0; this.sequence = 0; this.drafts = [];

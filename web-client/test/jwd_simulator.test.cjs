@@ -43,7 +43,9 @@ test('out-of-range scan, active capture, pause and resume use simulated time', (
   sim.control('resume'); advance(1500); sim.control('stop');
   assert.equal(sim.view().device.files.at(-1).duration_ms, 4000);
   assert.equal(sim.view().device.receiving, true);
+  assert.deepEqual(sim.view().capture, {source: 'device', phase: 'saving', elapsedMs: 0});
   advance(20000);
+  assert.deepEqual(sim.view().capture, {});
   assert.equal(sim.view().drafts.length, 2);
   assert.equal(sim.view().device.files.length, 0);
 });

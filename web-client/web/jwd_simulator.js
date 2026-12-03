@@ -65,7 +65,8 @@
           firmwareVersion: this.connected ? '1.2.0 SIM' : '', syncStage: this.stage, status: this.status,
           candidates: this.found && this.available ? [candidate] : [], files: this.connected ? this.card : []},
         capture: this.capture ? {source: 'device', phase: this.capture.since == null ? 'paused' : 'recording',
-          elapsedMs: this.elapsed(), localId: this.capture.file.id, notes: this.capture.notes} : {},
+          elapsedMs: this.elapsed(), localId: this.capture.file.id, notes: this.capture.notes}
+          : transferring ? {source: 'device', phase: 'saving', elapsedMs: 0} : {},
         drafts: this.saved.map(f => ({...f, title: f.name, kind: 'recording', source: 'jwd_ble',
           simulated: true, status: 'saved', recording_id: '', file_id: '',
           processing: {stage: 'saved', preserved: {local_file: true}}})),
