@@ -16,6 +16,42 @@ private final class FixtureProtocol: URLProtocol {
 }
 
 final class PersonalRuntimeTests: XCTestCase {
+    @MainActor func testRecorderCheckpointRestoresAndValidatesOverlap() throws {
+        let (store,_) = try fixture()
+        let root = try store.directory("first")
+        let file: JSONObject = ["dir":"REC","name":"example","duration":1]
+        var task = try RecorderSyncTask.open(root,device:"card",entry:file,folder:"initial")
+        defer { task.remove(root) }
+        task.total = 65536; try task.save(root)
+        let bytes = Data((0..<65536).map { UInt8($0 % 251) })
+        try bytes.prefix(12000).write(to:task.part(root))
+        let restored = try RecorderSyncTask.open(root,device:"card",entry:file,folder:"different")
+        XCTAssertEqual(restored.folder,"initial"); XCTAssertEqual(restored.stored(root),12000)
+        XCTAssertTrue(RecorderSyncTask.pending(root,device:"other").isEmpty)
+        let handle = try FileHandle(forUpdating:task.part(root))
+        defer { try? handle.close() }
+        var saved: Int64 = 12000, cursor = restored.offset(root)
+        try handle.seek(toOffset:UInt64(cursor))
+        XCTAssertThrowsError(try RecorderSyncTask.append(Data([255]),handle:handle,cursor:&cursor,saved:&saved,total:task.total))
+        try handle.seek(toOffset:UInt64(cursor))
+        try RecorderSyncTask.append(bytes.subdata(in:Int(cursor)..<bytes.count),handle:handle,cursor:&cursor,saved:&saved,total:task.total)
+        XCTAssertEqual(try Data(contentsOf:task.part(root)),bytes)
+    }
+
+    @MainActor func testRecorderSyncReceiptMatchesAccountDeviceAndCompleteListEntry() throws {
+        let (store,_) = try fixture()
+        let entry: JSONObject = ["dir":"20261130","name":"20261130201728.opus","duration":5]
+        XCTAssertFalse(store.hasRecorderSync("card-a",entry,owner:"first"))
+        store.recordRecorderSync("card-a",entry,id:"saved-draft",owner:"first")
+        XCTAssertTrue(store.hasRecorderSync("card-a",entry,owner:"first"))
+        XCTAssertFalse(store.hasRecorderSync("card-a",entry,owner:"second"))
+        XCTAssertFalse(store.hasRecorderSync("card-b",entry,owner:"first"))
+        for (field, value) in [("dir","20261201"),("name","different.opus"),("duration",6)] as [(String,Any)] {
+            var changed = entry
+            changed[field] = value
+            XCTAssertFalse(store.hasRecorderSync("card-a",changed,owner:"first"))
+        }
+    }
     @MainActor func testProcessingLanguageFreezeRestartAndNextFile() throws {
         let (store,_) = try fixture(); store.identity("processing-082","fixture")
         store.preferences.set("zh",forKey:"interface_locale")
@@ -117,10 +153,33 @@ final class PersonalRuntimeTests: XCTestCase {
         store.identity("other","two"); XCTAssertEqual(try store.deviceKey(identifier),"")
         store.identity("owner","one"); XCTAssertEqual(try store.deviceKey(identifier),code)
         try store.vault.set("device." + scope + "." + identifier,nil)
-        let devices: [JSONObject] = [["address":"weak","rssi":-80],["address":"strong","rssi":-30],["address":"fake","rssi":-10,"gatt_status":"unsupported"]]
+        let devices: [JSONObject] = [["address":"weak","rssi":-80,"name_match":true],["address":"strong","rssi":-30,"jwd":true],["address":"fake","rssi":-10,"name_match":true,"gatt_status":"unsupported"],["address":"speaker","rssi":-8]]
         XCTAssertEqual(JwdRecorder.connectionOrder(devices,previous:""),["strong","weak"])
-        XCTAssertEqual(JwdRecorder.connectionOrder(devices,previous:"weak"),["weak"])
+        XCTAssertEqual(JwdRecorder.connectionOrder(devices,previous:"weak"),["weak","strong"])
+        XCTAssertEqual(JwdRecorder.connectionOrder(devices,previous:"missing"),["strong","weak"])
+        for prefix in ["PKT","N10","HV0","HQ24"] { XCTAssertTrue(JwdRecorder.candidateName(prefix + "_1234")) }
         XCTAssertTrue(JwdRecorder.candidateName("HQ-10_P_909DBB57")); XCTAssertFalse(JwdRecorder.candidateName("AirPods"))
+    }
+    @MainActor func testSilentRecorderDiscoveryOnlySelectsUniqueOrRememberedTarget() {
+        XCTAssertEqual(JwdRecorder.automaticTargets([],remembered:"",excluding:[]),[])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one"],remembered:"",excluding:[]),["one"])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one","two"],remembered:"",excluding:[]),[])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one","two"],remembered:"two",excluding:[]),["two"])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one"],remembered:"missing",excluding:[]),[])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one"],remembered:"",excluding:["one"]),[])
+        XCTAssertEqual(JwdRecorder.automaticTargets(["one","two"],remembered:"one",excluding:["one"]),[])
+    }
+    @MainActor func testUnpairedRecorderStaysExcludedUntilAddedAgainByItsOwner() throws {
+        let (store,_) = try fixture()
+        let id = UUID().uuidString
+        store.identity("first","one")
+        store.rememberRecorder(id,"VTR7860_P_D2A79E02")
+        store.removeLocalRecorder()
+        XCTAssertEqual(store.recorderId,""); XCTAssertTrue(store.removedRecorders.contains(id))
+        store.identity("second","two"); XCTAssertFalse(store.removedRecorders.contains(id))
+        store.identity("first","one"); XCTAssertTrue(store.removedRecorders.contains(id))
+        store.rememberRecorder(id,"VTR7860_P_D2A79E02")
+        XCTAssertFalse(store.removedRecorders.contains(id)); XCTAssertEqual(store.recorderName,"VTR7860_P_D2A79E02")
     }
     @MainActor func testDocumentsRemainFilesAndLocalDraftsStayAccountScoped() throws {
         let (store,_) = try fixture()
@@ -177,6 +236,55 @@ final class PersonalRuntimeTests: XCTestCase {
         XCTAssertFalse(port.ready); try controller.accepted(); XCTAssertTrue(port.ready)
         store.identity("other","two"); XCTAssertEqual(try store.deviceKey("new-phone-peripheral"),"")
     }
+    @MainActor func testVerifiedServiceConnectsWithAccountKeyWithoutRequestingIdentity() async throws {
+        let (store,api) = try fixture(); store.identity("owner","one"); try store.saveTokens(["access_token":"fixture"])
+        let key = "TestAccountKey12"
+        var calls: [String] = []
+        FixtureProtocol.respond = { request in
+            calls.append(request.url!.lastPathComponent)
+            return (200,["device_key":key])
+        }
+        let controller = RecorderOwnership(store:store,api:api), port = OwnershipFixturePort()
+        controller.port = port
+        try controller.connectWithKey(id:"peripheral",name:"HQ")
+        for _ in 0..<200 { if !port.keys.isEmpty { break }; try await Task.sleep(nanoseconds:10_000_000) }
+        XCTAssertEqual(port.keys,[key]); XCTAssertFalse(port.ready); XCTAssertEqual(try store.deviceKey("peripheral"),"")
+        try controller.accepted()
+        XCTAssertTrue(port.ready); XCTAssertFalse(port.readIdentity); XCTAssertFalse(controller.blocked)
+        XCTAssertEqual(controller.state,"authorized"); XCTAssertEqual(controller.hardware,"")
+        XCTAssertTrue(store.recorderIdentity("peripheral").isEmpty)
+        XCTAssertEqual(calls,["connection-key"]); XCTAssertEqual(try store.deviceKey("peripheral"),key)
+    }
+    @MainActor func testRejectedKeyOrAccountChangeCannotConnectOrReplaceSavedCode() async throws {
+        let (store,api) = try fixture(); store.identity("owner","one"); try store.saveTokens(["access_token":"fixture"])
+        let saved = "OriginalCode1234", attempted = "TestAccountKey12"
+        try store.saveDeviceKey("radio",saved)
+        FixtureProtocol.respond = { _ in (200,["device_key":attempted]) }
+        let controller = RecorderOwnership(store:store,api:api), port = OwnershipFixturePort(); controller.port = port
+        try controller.connectWithKey(id:"radio",name:"HQ",original:attempted)
+        for _ in 0..<200 { if !port.keys.isEmpty { break }; try await Task.sleep(nanoseconds:10_000_000) }
+        XCTAssertEqual(port.keys,[attempted]); try controller.rejected()
+        XCTAssertFalse(port.ready); XCTAssertEqual(try store.deviceKey("radio"),saved)
+        try controller.connectWithKey(id:"radio",name:"HQ")
+        for _ in 0..<200 { if port.keys.count == 2 { break }; try await Task.sleep(nanoseconds:10_000_000) }
+        store.identity("other","two")
+        XCTAssertThrowsError(try controller.accepted()); XCTAssertFalse(port.ready)
+        XCTAssertEqual(try store.deviceKey("radio"),"")
+    }
+    @MainActor func testPendingOperationPreventsDirectConnectionWithSavedKey() async throws {
+        let (store,api) = try fixture(); store.identity("owner","one"); try store.saveTokens(["access_token":"fixture"])
+        try store.saveDeviceKey("radio","OriginalCode1234",verifiedDirect:true)
+        FixtureProtocol.respond = { _ in (409,["code":"RECORDER_OPERATION_PENDING","message":"Continue the pending recorder operation."]) }
+        let controller = RecorderOwnership(store:store,api:api), port = OwnershipFixturePort(); controller.port = port
+        try controller.connectWithKey(id:"radio",name:"HQ")
+        for _ in 0..<200 { if controller.state == "recovery_required" { break }; try await Task.sleep(nanoseconds:10_000_000) }
+        XCTAssertEqual(controller.state,"recovery_required"); XCTAssertTrue(port.keys.isEmpty); XCTAssertFalse(port.ready)
+        XCTAssertFalse(store.permitsOfflineRecorder("radio"))
+        FixtureProtocol.respond = { _ in throw URLError(.notConnectedToInternet) }
+        try controller.connectWithKey(id:"radio",name:"HQ")
+        for _ in 0..<200 { if !controller.requesting { break }; try await Task.sleep(nanoseconds:10_000_000) }
+        XCTAssertTrue(port.keys.isEmpty); XCTAssertFalse(port.ready)
+    }
     @MainActor func testUnownedAndForeignCardsNeverReceiveAnAutomaticNewCode() async throws {
         let (store,api) = try fixture(); store.identity("owner","one"); try store.saveTokens(["access_token":"fixture"])
         for result in ["claim_required","transfer_required"] {
@@ -187,10 +295,31 @@ final class PersonalRuntimeTests: XCTestCase {
             XCTAssertEqual(controller.state,result);XCTAssertTrue(port.keys.isEmpty);XCTAssertFalse(port.ready)
         }
     }
+    @MainActor func testKnownCardRestoresItsOwnKeyAndConnectsWithoutMacReadback() async throws {
+        let (store,api) = try fixture(); store.identity("owner","one"); try store.saveTokens(["access_token":"fixture"])
+        let card: JSONObject = ["id":"owned","hardware_id":"AABBCCDDEE01"]
+        try store.recorderIdentity("peripheral",card)
+        var calls: [String] = []
+        FixtureProtocol.respond = { request in
+            let path = request.url!.lastPathComponent; calls.append(path)
+            switch path {
+            case "resolve": return (200,["state":"owned","recorder":card])
+            case "restore": return (200,card.merging(["device_key":"OriginalCode1234"]){ _,v in v })
+            default: return (500,[:])
+            }
+        }
+        let controller = RecorderOwnership(store:store,api:api), port = OwnershipFixturePort()
+        controller.port = port
+        try controller.connectWithKey(id:"peripheral",name:"HQ")
+        for _ in 0..<200 { if !port.keys.isEmpty { break }; try await Task.sleep(nanoseconds:10_000_000) }
+        XCTAssertEqual(port.keys,["OriginalCode1234"]); try controller.accepted()
+        XCTAssertFalse(port.readIdentity); XCTAssertEqual(controller.hardware,""); XCTAssertEqual(controller.state,"owned")
+        XCTAssertTrue(port.ready); XCTAssertEqual(calls,["restore"])
+    }
 }
 
 @MainActor private final class OwnershipFixturePort: RecorderOwnershipPort {
-    var keys: [String] = [], ready=false
+    var keys: [String] = [], ready=false, readIdentity=false
     func ownershipKey(_ key: String){keys.append(key)}
     func ownershipReconnect(){}
     func ownershipInventory(){}
@@ -199,4 +328,5 @@ final class PersonalRuntimeTests: XCTestCase {
     func ownershipChanged(){}
     func ownershipClose(_ message: String){}
     func ownershipSeek(){}
+    func ownershipReadIdentity(){ readIdentity=true }
 }

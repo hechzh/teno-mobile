@@ -210,7 +210,7 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
     // 改用更精确的判断：hasPrefix:@"MCU&C&"]（带 &）避免误伤 CT
     else if ([resultInfo hasPrefix:@"MCU&DIRS"] || [resultInfo hasPrefix:@"MCU&F&"] ||
              [resultInfo hasPrefix:@"MCU&LIST"] || [resultInfo hasPrefix:@"MCU&OFF"] ||
-             [resultInfo hasPrefix:@"MCU&C&"] || [resultInfo hasPrefix:@"MCU&D"] ||
+             [resultInfo hasPrefix:@"MCU&C&"] || [resultInfo hasPrefix:@"MCU&D&"] ||
              [resultInfo isEqualToString:@"MCU&SHUT"] || [resultInfo isEqualToString:@"MCU&U&ERR"]) {
         [self parseFileCommand:resultInfo cmds:cmds];
     }
@@ -464,8 +464,9 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
         self.importingFile = 1;
         long len = cmds.count > 2 ? [cmds[2] longLongValue] : 0;
         [self.fileMgrDelegate onResumeBreak:len fileName:self.currentResumeFile ?: @""];
-    } else if ([resultInfo hasPrefix:@"MCU&D"]) {
-        [self.fileMgrDelegate onDeletedFile:1 fileName:self.currentDelFileName ?: @""];
+    } else if ([resultInfo isEqualToString:@"MCU&D&OK"] || [resultInfo isEqualToString:@"MCU&D&ERR"]) {
+        int code = [resultInfo isEqualToString:@"MCU&D&OK"] ? 1 : -1;
+        [self.fileMgrDelegate onDeletedFile:code fileName:self.currentDelFileName ?: @""];
     }
 }
 
@@ -853,6 +854,11 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
 - (void)handleTransferOff {
     JWDRunOnMainSerialized(^{
         if (self.importingFile == kWifiModeBLE) {
+            if (self.holdsBLEEnd) {
+                // The audio and command characteristic notifications can arrive out of order.
+                [self emitTransEvent:1];
+                return;
+            }
             // —— BLE 传输路径：对外行为完全不变（事件码 1）——
             self.importingFile = 0;
             // 双保险：即使本该走 WiFi 分支却误入 BLE，也要同步终结 WiFi 状态，

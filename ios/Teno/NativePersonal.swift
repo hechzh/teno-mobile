@@ -43,10 +43,15 @@ import QuickLook
         try signedIn()
         switch command {
         case "recorder_ownership": return runtime.recorder.ownership.view
+        case "recorder_register_connected":
+            guard !runtime.phone.active else { throw RuntimeFailure("RECORDER_BUSY","Finish recording and syncing before registering this recorder.") }
+            try runtime.recorder.registerConnected(); return [:]
+        case "recorder_identity_compat":
+            try runtime.recorder.confirmPairing(args); return [:]
         case "recorder_select":
             guard !runtime.recorder.active, !runtime.recorder.receiving, !runtime.recorder.state().busy else { throw RuntimeFailure("RECORDER_BUSY","Finish recording and syncing before switching recorders.") }
             let hardware = try RecorderOwnership.canonical(string(args["hardware_id"]))
-            try await runtime.recorder.command(.disconnect,id:"",name:""); store.selectRecorder(hardware); return [:]
+            try await runtime.recorder.command(.disconnect,id:"",name:""); runtime.recorder.selectOwnedRecorder(hardware); return [:]
         case "recorder_claim":
             try runtime.recorder.ownership.claim(string(args["original_key"]),confirmed:args["confirm"] as? Bool == true); return [:]
         case "recorder_operation":
@@ -61,6 +66,11 @@ import QuickLook
             guard draft["template_frozen"] as? Bool != true, string(draft["recording_id"]).isEmpty else { throw RuntimeFailure("PROCESSING", "Processing has started. Generate a new note from recording details.") }
             draft["template_id"] = template; try store.generationOptions(&draft,from:args); try store.save(draft); return [:]
         case "cache_preferences": store.preferences.set(try jsonData(args), forKey:key("settings")); return [:]
+        case "workspace_destination":
+            if let folder = args["folder_id"] as? String {
+                try store.selectWorkspace(owner:string(args["scope"]), folder:folder)
+            }
+            return ["folder_id":store.workspaceFolder]
         case "history":
             var values = store.preferences.stringArray(forKey:key("history")) ?? []
             if args["clear"] as? Bool == true { values = [] }
@@ -87,9 +97,9 @@ import QuickLook
             }
             store.preferences.set(enabled,forKey:key("lock")); return ["enabled":enabled]
         case "calendar": return try await readCalendar()
-        case "import", "photo":
-            return try await importer.open(source:command == "photo" ? "camera" : string(args["source"]), parent:command == "photo" ? string(args["local_id"] ?? args["id"]) : "", atMs:(args["at_ms"] as? NSNumber)?.int64Value ?? 0, template:string(args["template_id"]).isEmpty ? "@default" : string(args["template_id"]), generationOptions:args)
-        case "accept_imports": return try await importer.acceptPending()
+        case "import":
+            return try await importer.open(source:string(args["source"]), template:string(args["template_id"]).isEmpty ? "@default" : string(args["template_id"]), generationOptions:args)
+        case "accept_imports": return try await importer.acceptPending(options:args)
         case "dictate":
             guard !runtime.phone.active else { throw RuntimeFailure("CAPTURE_ACTIVE", "Finish the recording before using voice input.") }
             return try await voice.start()
@@ -124,6 +134,9 @@ import QuickLook
     }
     private func readCalendar() async throws -> JSONObject {
         let granted: Bool
+        // Xcode 26+ always ships a compiler with the iOS 17 calendar API, so
+        // the iOS 16 SDK fallback used by the retired Xcode 14.3.1 toolchain
+        // is no longer needed.
         if #available(iOS 17.0, *) { granted = try await events.requestFullAccessToEvents() }
         else { granted = try await events.requestAccess(to:.event) }
         guard granted else { throw RuntimeFailure("CALENDAR_PERMISSION", "Calendar permission is required. You can add an event manually.") }

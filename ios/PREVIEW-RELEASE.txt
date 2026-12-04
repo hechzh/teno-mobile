@@ -1,0 +1,2 @@
+TENO iOS 1.0 / Build31
+Note Halo 蓝牙录音逐文件保存进度并自动恢复同步。使用 Xcode 27 构建。

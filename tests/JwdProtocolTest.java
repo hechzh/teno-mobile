@@ -43,6 +43,17 @@ public final class JwdProtocolTest {
             try(JwdProtocol.Receiver r=new JwdProtocol.Receiver(dir.resolve("large.raw").toFile(),262144001L)){
                 r.write(bytes);r.end("CBF43926");rejects(r::finish,"large_recording_still_requires_complete_transfer");
             }
+            File resumed=dir.resolve("checkpoint.part").toFile();
+            try(JwdProtocol.Receiver r=new JwdProtocol.Receiver(resumed,9)){r.write(Arrays.copyOfRange(bytes,0,6));}
+            try(JwdProtocol.Receiver r=new JwdProtocol.Receiver(resumed,9,2,false)){
+                r.end("CBF43926");r.write(Arrays.copyOfRange(bytes,2,5));
+                check(r.received()==6&&!r.complete(),"replayed_prefix_does_not_advance_saved_progress");
+                r.write(Arrays.copyOfRange(bytes,5,9));
+                check(r.finish().crc32().equals("CBF43926")&&Arrays.equals(bytes,Files.readAllBytes(resumed.toPath())),"resumed_file_matches_uninterrupted_source");
+            }
+            try(JwdProtocol.Receiver r=new JwdProtocol.Receiver(resumed,9,2,false)){
+                rejects(()->r.write(new byte[]{77,88}),"mismatched_checkpoint_cannot_be_appended");
+            }
             rejects(()->new JwdProtocol.Receiver(dir.resolve("empty.raw").toFile(),0),"empty_file_rejected");
             rejects(()->JwdProtocol.crc("bad"),"malformed_crc_blocked");
             System.out.println("ALL "+count+" CHECKS PASSED");

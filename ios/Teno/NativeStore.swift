@@ -83,7 +83,7 @@ final class KeyVault {
         if draft["generation_frozen"] as? Bool != true || string(draft["output_language"]).isEmpty {
             if string(draft["template_id"]).isEmpty || string(draft["template_id"]) == "@default" {
                 let settings = preferences.data(forKey:"personal." + scope + ".settings").flatMap { try? jsonObject($0) } ?? [:]
-                draft["template_id"] = settings["default_template_id"] as? String ?? "teno:general"; draft["template_origin"] = "account"
+                draft["template_id"] = settings["default_template_id"] as? String ?? "teno:brief"; draft["template_origin"] = "account"
             } else if draft["template_origin"] == nil { draft["template_origin"] = "selection" }
             if string(draft["output_language"]).isEmpty {
                 draft["output_language"] = outputLanguage; draft["output_language_origin"] = "interface"
@@ -131,22 +131,52 @@ final class KeyVault {
         guard let value = try scoped ?? (legacy ? vault.data("device." + identifier) : nil) else { return "" }
         return String(data: value, encoding: .utf8) ?? ""
     }
-    func saveDeviceKey(_ identifier: String, _ key: String) throws {
+    func denyOfflineRecorder(_ identifier: String) {
+        preferences.set(true,forKey:"recorder.deny_offline." + scope + "." + identifier)
+    }
+    func permitsOfflineRecorder(_ identifier: String) -> Bool {
+        !preferences.bool(forKey:"recorder.deny_offline." + scope + "." + identifier)
+    }
+    func directKeyVerified(_ identifier: String) -> Bool {
+        preferences.bool(forKey:"recorder.direct_verified." + scope + "." + identifier)
+    }
+    func saveDeviceKey(_ identifier: String, _ key: String, verifiedDirect: Bool = false) throws {
         guard key.range(of: "^[A-Za-z0-9]{16}$", options: .regularExpression) != nil else {
             throw RuntimeFailure("DEVICE_KEY", "Enter a 16-character key using letters and numbers.")
         }
         guard !scope.isEmpty else { throw RuntimeFailure("SIGN_IN","Sign in to connect your recorder.") }
+        let flag = "recorder.direct_verified." + scope + "." + identifier
+        preferences.removeObject(forKey:flag)
         try vault.set("device." + scope + "." + identifier, Data(key.utf8))
+        if verifiedDirect {
+            preferences.set(true,forKey:flag)
+            preferences.removeObject(forKey:"recorder.deny_offline." + scope + "." + identifier)
+        }
     }
     var recorderId: String { preferences.string(forKey:"recorder.id." + scope) ?? (scope == preferences.string(forKey:"recorder.legacy_owner") ? preferences.string(forKey:"recorder.id") ?? "" : "") }
     var recorderName: String { preferences.string(forKey:"recorder.name." + scope) ?? "Recorder" }
     var selectedRecorder: String { preferences.string(forKey:"recorder.selected." + scope) ?? "" }
     func selectRecorder(_ hardware: String) { preferences.set(hardware,forKey:"recorder.selected." + scope); preferences.set("",forKey:"recorder.id." + scope) }
-    func rememberRecorder(_ id: String, _ name: String) { preferences.set(id,forKey:"recorder.id." + scope); preferences.set(name,forKey:"recorder.name." + scope) }
+    private var removedRecordersKey: String { "recorder.manually_removed." + scope }
+    var removedRecorders: Set<String> { Set(preferences.stringArray(forKey:removedRecordersKey) ?? []) }
+    func rememberRecorder(_ id: String, _ name: String) {
+        preferences.set(id,forKey:"recorder.id." + scope); preferences.set(name,forKey:"recorder.name." + scope)
+        if removedRecorders.contains(id) {
+            preferences.set(Array(removedRecorders.subtracting([id])),forKey:removedRecordersKey)
+        }
+    }
+    func removeLocalRecorder() {
+        if !recorderId.isEmpty { preferences.set(Array(removedRecorders.union([recorderId])),forKey:removedRecordersKey) }
+        preferences.set("",forKey:"recorder.id." + scope)
+        preferences.removeObject(forKey:"recorder.name." + scope)
+        preferences.removeObject(forKey:"recorder.selected." + scope)
+    }
     func recorderIdentity(_ id: String) -> JSONObject { preferences.data(forKey:"recorder.identity." + scope + "." + id).flatMap { try? jsonObject($0) } ?? [:] }
     func recorderIdentity(_ id: String, _ value: JSONObject) throws { preferences.set(try jsonData(value),forKey:"recorder.identity." + scope + "." + id) }
     func forgetRecorder(_ id: String) throws {
+        preferences.removeObject(forKey:"recorder.direct_verified." + scope + "." + id)
         try vault.set("device." + scope + "." + id,nil); try recorderIdentity(id,[:])
+        if !id.isEmpty { preferences.set(Array(removedRecorders.union([id])),forKey:removedRecordersKey) }
         preferences.set(true,forKey:"recorder.revoked." + scope + "." + id)
         preferences.set("",forKey:"recorder.id." + scope); preferences.removeObject(forKey:"recorder.selected." + scope)
     }
@@ -164,6 +194,17 @@ final class KeyVault {
             throw RuntimeFailure("INVALID_RECORDING", "Invalid local recording.")
         }
         return try jsonObject(Data(contentsOf: directory(owner).appendingPathComponent(id + ".json")))
+    }
+    private func recorderSyncKey(_ device: String, _ entry: JSONObject, owner: String) -> String {
+        let seconds = (entry["duration"] as? Int) ?? 0
+        return "recorder.synced." + owner + "/" + device + "/" + string(entry["dir"])
+            + "/" + string(entry["name"]) + "/" + String(seconds)
+    }
+    func hasRecorderSync(_ device: String, _ entry: JSONObject, owner: String) -> Bool {
+        preferences.string(forKey: recorderSyncKey(device, entry, owner: owner)) != nil
+    }
+    func recordRecorderSync(_ device: String, _ entry: JSONObject, id: String, owner: String) {
+        preferences.set(id, forKey: recorderSyncKey(device, entry, owner: owner))
     }
     func save(_ draft: JSONObject, owner: String? = nil) throws {
         let account = owner ?? scope
@@ -188,6 +229,33 @@ final class KeyVault {
             "language": "auto", "scope": scope, "created_at": ISO8601DateFormatter().string(from: Date()), "status": "local"]
     }
     func notes(_ key: String) -> String { preferences.string(forKey: "notes." + scope + "." + key) ?? "" }
+    var workspaceFolder: String { preferences.string(forKey: "workspace.folder." + scope) ?? "" }
+    func checkedWorkspaceFolder(_ folder: String) throws -> String {
+        guard folder.isEmpty || UUID(uuidString: folder) != nil else {
+            throw RuntimeFailure("WORKSPACE", "Invalid workspace.")
+        }
+        return folder
+    }
+    func selectWorkspace(owner: String, folder: String) throws {
+        guard !owner.isEmpty, owner == scope else {
+            throw RuntimeFailure("ACCOUNT_CHANGED", "The account changed.")
+        }
+        preferences.set(try checkedWorkspaceFolder(folder), forKey: "workspace.folder." + owner)
+    }
+    private func recorderStartKey(_ device: String, _ name: String) -> String {
+        "workspace.recorder." + scope + "." + device + "|" + (name as NSString).deletingPathExtension
+    }
+    func rememberRecorderStart(_ device: String, _ name: String, folder: String, recordedAt: Date?) {
+        var capture = ["folder_id": folder]
+        if let recordedAt { capture["recorded_at"] = ISO8601DateFormatter().string(from: recordedAt) }
+        preferences.set(capture, forKey: recorderStartKey(device,name))
+    }
+    func recorderStart(_ device: String, _ name: String) -> [String:String] {
+        (preferences.dictionary(forKey: recorderStartKey(device,name)) as? [String:String]) ?? [:]
+    }
+    func clearRecorderStart(_ device: String, _ name: String) {
+        preferences.removeObject(forKey: recorderStartKey(device,name))
+    }
     func saveNotes(_ key: String, _ text: String) { preferences.set(text, forKey: "notes." + scope + "." + key) }
     func state() -> SessionState {
         SessionState(signedIn: !scope.isEmpty && !((try? token("access_token")) ?? "").isEmpty,

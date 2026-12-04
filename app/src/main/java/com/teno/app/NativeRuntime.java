@@ -78,11 +78,24 @@ final class NativeRuntime implements RuntimeHost {
             .setUsername(store.name()).setScope(store.scope()).setServer(store.base()).setCloudUpload(store.autoUpload())
             .setLivePreview(store.liveDefault()).setOptionsSet(store.recordingOptionsSet()).build();
     }
+    private String offlineScope="", offlineCard="";
+    private JSONObject offlineTasks=new JSONObject();
     JSONObject device()throws JSONException{
         JSONObject state=new JSONObject(JwdService.snapshot);
         if(state.has("connection_epoch")&&(state.optLong("connection_epoch")!=JwdService.sessionEpoch.get()
-                ||!store.scope().equals(state.optString("owner_scope"))))return new JSONObject();
-        return state;
+                ||!store.scope().equals(state.optString("owner_scope"))))state=new JSONObject();
+        if(state.has("connected")){offlineScope="";return state;}
+        String scope=store.scope(), card=store.recorderAddress();
+        if(scope.isEmpty()||card.isEmpty()||JwdService.autoReconnectPaused())return state;
+        if(!scope.equals(offlineScope)||!card.equals(offlineCard)){
+            offlineScope=scope;offlineCard=card;offlineTasks=new JSONObject();JSONArray rows=new JSONArray();
+            for(RecorderSyncTask task:RecorderSyncTask.pending(store.folder(),card)){
+                if(rows.length()==0)offlineTasks.put("expected",task.total).put("received",task.part().length());
+                rows.put(new JSONObject().put("name",task.name).put("dir",task.directory).put("sync_task",true));
+            }
+            if(rows.length()>0)offlineTasks.put("files",rows).put("recovery_stage","waiting_device");
+        }
+        return offlineTasks;
     }
     private boolean hardwareCapturing()throws Exception{
         JSONObject d=device();return d.optInt("record_state",-1)>0
@@ -139,7 +152,7 @@ final class NativeRuntime implements RuntimeHost {
                 .setFilesJson(d.optJSONArray("files")==null?"[]":d.getJSONArray("files").toString())
                 .setRememberedIdentifier(store.recorderAddress()).setRememberedName(store.recorderName())
                 .setFirmwareVersion(d.optBoolean("authorized")?d.optString("firmware"):"")
-                .setSyncStage(d.optBoolean("converting")?"verifying":d.optBoolean("receiving")?"receiving":
+                .setSyncStage(d.optBoolean("converting")?"verifying":!d.optString("recovery_stage").isEmpty()?d.optString("recovery_stage"):d.optBoolean("receiving")?"receiving":
                     d.optString("pending").equals("delete")?"cleaning":d.optBoolean("syncing")?"preparing":
                     !d.optString("sync_error").isEmpty()?"failed":d.optBoolean("cleanup_failed")?"cleanup_failed":"").build())
             .setPlayback(media.state()).setDraftsJson(drafts.toString()).setUploadStatus(TransferService.message==null?"":TransferService.message)

@@ -179,7 +179,7 @@ packages:
       path: "../shared-ui"
       relative: true
     source: path
-    version: "0.9.15+38"
+    version: "0.9.16+39"
   term_glyph:
     dependency: transitive
     description:

@@ -50,22 +50,39 @@ test('out-of-range scan, active capture, pause and resume use simulated time', (
   assert.equal(sim.view().device.files.length, 0);
 });
 
-test('pause, link loss and verification failure preserve the file until a successful retry', () => {
+test('reconnect resumes a file automatically and the legacy pause command is inert', () => {
   const {sim, advance} = rig();
-  sim.control('scan'); advance(3000); sim.control('sync'); advance(1000);
-  sim.control('cancelTransfer');
-  const received = sim.view().device.receivedBytes;
-  advance(3000); assert.equal(sim.view().device.receivedBytes, received);
-  sim.control('sync'); sim.debug('drop'); advance(18000);
-  assert.equal(sim.view().device.syncStage, 'failed');
-  assert.equal(sim.view().drafts.length, 0);
-  sim.control('connect'); advance(1000); sim.debug('failure'); sim.control('sync'); advance(10000);
-  assert.equal(sim.view().device.status, 'Could not verify the saved recording.');
-  assert.equal(sim.view().device.files.length, 1);
-  sim.control('sync'); advance(10000); sim.control('sync');
-  assert.equal(sim.view().drafts.length, 1);
-  assert.equal(sim.view().drafts[0].simulated, true);
-  assert.equal(sim.view().device.files.length, 0);
+  sim.control('scan'); advance(3000); sim.control('sync'); advance(1100);
+  const first=sim.view().device.receivedBytes;
+  sim.control('cancelTransfer'); advance(800);
+  assert.ok(sim.view().device.receivedBytes>first);
+  sim.debug('range'); const checkpoint=sim.view().device.receivedBytes;
+  advance(65000); assert.equal(sim.view().device.syncStage,'waiting_device');
+  assert.equal(sim.view().device.receivedBytes,checkpoint);
+  sim.debug('range'); advance(20000);
+  assert.equal(sim.view().drafts.length,1); assert.equal(sim.card.length,0);
+});
+
+for(const fault of ['stall','timeout','device_stop','wrong_file','early_end','missing_end','failure']){
+  test('automatic, single completion after '+fault,()=>{
+    const {sim,advance}=rig();
+    sim.control('scan');advance(2000);sim.debug(fault);sim.control('sync');advance(1200);
+    const checkpoint=sim.view().device.receivedBytes;
+    assert.ok(checkpoint>0);assert.equal(sim.saved.length,0);
+    if(fault==='stall'||fault==='timeout'){
+      advance(30000);assert.equal(sim.stage,'waiting_data');assert.ok(sim.received>=checkpoint);
+    }
+    advance(150000);assert.equal(sim.saved.length,1);assert.equal(sim.card.length,0);
+    sim.control('sync');advance(150000);assert.equal(sim.saved.length,1);
+  });
+}
+test('tab reload restores only the same account checkpoint',()=>{
+  const {sim,advance}=rig();const entries=new Map();
+  const storage={getItem:key=>entries.get(key),setItem:(key,value)=>entries.set(key,value)};
+  sim.bind('first',storage);sim.control('scan');advance(2000);sim.control('sync');advance(1400);
+  const second=rig();second.sim.bind('second',storage);assert.equal(second.sim.received,0);
+  const restored=rig();restored.sim.bind('first',storage);assert.equal(restored.sim.received,sim.received);
+  restored.advance(20000);assert.equal(restored.sim.saved.length,1);
 });
 
 test('normal tabs lack a device, simulated operations do not call the network or import store', async () => {

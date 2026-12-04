@@ -292,6 +292,25 @@ void main() {
       final title = find.text('录音卡同步示例');
       expect(title, findsNothing);
       expect(find.text('99%'), findsOneWidget);
+      host.state.device.receivedBytes = 63;
+      host.state.device.filesJson = jsonEncode([
+        {'name': 'JWD 录音 001', 'sync_task': true, 'sync_active': true},
+      ]);
+      for (final stage in {
+        'waiting_data': '等待录音卡响应',
+        'recovering': '正在恢复同步',
+        'waiting_end': '等待录音卡确认',
+      }.entries) {
+        host.state.device.syncStage = stage.key;
+        model.changed(host.state);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text(stage.value), findsOneWidget);
+        expect(find.text('63%'), findsOneWidget);
+        expect(find.text('JWD 录音 001'), findsOneWidget);
+        expect(find.byIcon(Icons.pause_circle_outline), findsNothing);
+        if (stage.key == 'recovering')
+          await screenshot(tester, boundary, 'recorder-recovery-home');
+      }
       host.state.device.syncStage = 'verifying';
       model.changed(host.state);
       await tester.pump(const Duration(milliseconds: 200));

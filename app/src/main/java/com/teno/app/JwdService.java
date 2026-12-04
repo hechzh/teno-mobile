@@ -64,11 +64,26 @@ public final class JwdService extends Service implements JwdBle.Listener {
     private JwdProtocol.Receiver receiver;private File raw;
     private String downloadName="",downloadDir="",downloadScope="";private long downloadSeconds;private boolean endSeen;
     private boolean syncing,syncScheduled,deferSync;private String syncScope="",syncTarget="",syncError="";private int syncDirectory,syncRetry;
-    private long linkGeneration;
+    private RecorderOwnership ownership;
+    private long linkGeneration, requestedOffset, deferredUntil;
+    private String recoveryStage="";
+    private RecorderSyncTask checkpoint;
+    private final LinkedHashMap<File,RecorderSyncTask> transferTasks=new LinkedHashMap<>();
+    private final Runnable recoveryWake=()->{
+        if(destroyed||!sessionCurrent()||autoReconnectPaused()||ownership.changing()||converting||receiver!=null||!pending.isEmpty())return;
+        try{
+            if(connected&&authorized&&recordState==0)startSync();
+            else if(!connected)handle(new Intent("reconnect_remembered").putExtra("session_epoch",sessionEpoch.get()));
+        }catch(Exception e){log(e.getMessage());}
+    };
+    private void wakeRecovery(long delay){handler.removeCallbacks(recoveryWake);handler.postDelayed(recoveryWake,Math.max(1000,delay));}
+    private RecorderSyncTask task(String dir,String name,long seconds,String folder)throws IOException{
+        RecorderSyncTask item=RecorderSyncTask.open(store.folder(),address,dir,name,seconds,folder);
+        transferTasks.put(item.meta,item);return item;
+    }
     private boolean cleanupFailed,cleanupBlocked;
     private static final String CLEANUP_FAILED="Could not remove some recorder files";
     private final ArrayList<JSONObject> syncFiles=new ArrayList<>();
-    private RecorderOwnership ownership;
     private boolean ownershipInventory,ownershipReading,ownershipReconnect;
     private int inventoryDirectory;
     private final ArrayList<String> inventoryEntries=new ArrayList<>();
@@ -187,6 +202,7 @@ public final class JwdService extends Service implements JwdBle.Listener {
         if(action.equals("prepare_recording")){deferSync=true;resetSync();publish();return;}
         if(action.equals("resume_sync")){deferSync=false;if(authorized&&recordState==0&&pending.isEmpty()&&receiver==null&&!converting)startSync();return;}
         if(action.equals("disconnect")||action.equals("unpair")){
+            handler.removeCallbacks(recoveryWake);recoveryStage="";transferTasks.clear();
             boolean unpair=action.equals("unpair");
             if(converting)throw new IOException("Wait for the decoded file to finish saving before disconnecting");
             if(unpair&&(recordState>0||syncing||syncScheduled||receiver!=null||!pending.isEmpty()||ownership.changing()))
@@ -231,22 +247,20 @@ public final class JwdService extends Service implements JwdBle.Listener {
             ownership.connectionAttempt();lastDraft="";syncTarget="";
             stopScan();ble.close();abortTransfer();resetSync();deferSync=i.getBooleanExtra("defer_sync",false);operation++;pending="";authorized=false;connected=false;recordState=-1;recordName="";firmware="";capacity="";battery="Not received";dirs.clear();files.clear();directory="";
             address=i.getStringExtra("address");deviceName=i.getStringExtra("name");if(deviceName==null)deviceName="JWD recorder";
+            transferTasks.clear();for(RecorderSyncTask t:RecorderSyncTask.pending(store.folder(),address))transferTasks.put(t.meta,t);
+            recoveryStage=transferTasks.isEmpty()?"":"waiting_device";
             pairingRequested=false;pairingVariant=-1;pairingStage="";gattVerified=false;connectionStage="connecting";
             if(!BluetoothAdapter.checkBluetoothAddress(address))throw new IOException("Invalid Bluetooth address");
             if(adapter==null||!adapter.isEnabled())throw new IOException("Turn on Bluetooth");
             begin("connect","Connecting automatically",27000);log("Connecting recorder");ble.connect(adapter.getRemoteDevice(address));handler.postDelayed(()->{if(deferSync){deferSync=false;if(authorized&&recordState==0&&pending.isEmpty())try{startSync();}catch(Exception e){syncFailed(e.getMessage());}}},45000);publish();return;
         }
         if(!authorized||ownership.blocked())throw new IOException("Connect and authorize the recorder first");
-        if(action.equals("cancel")){
-            if(converting)throw new IOException("Decoding audio…");
-            pauseAutoReconnect();
-            // Close the connection to fence late packets before another file transfer can start.
-            abortTransfer();resetSync();ble.close();connected=false;authorized=false;recordState=-1;pending="";operation++;message="Sync paused. Originals stay on the recorder. Reconnect to try again.";log(message);publish();return;
-        }
+        if(action.equals("cancel"))return; // The legacy bridge action no longer pauses automatic transfers.
         if(converting||receiver!=null||!pending.isEmpty())throw new IOException("Recorder busy. Wait for the current action to finish.");
         switch(action){
             case "sync":
-                deferSync=false;
+                for(RecorderSyncTask item:transferTasks.values())if(item.retryAt>0){item.retryAt=0;item.save();}
+                handler.removeCallbacks(recoveryWake);deferSync=false;
                 try{startSync(store.workspaceFolder());}catch(Exception e){syncFailed(e.getMessage());throw e;}
                 break;
             case "refresh": refresh();break;
@@ -502,7 +516,10 @@ public final class JwdService extends Service implements JwdBle.Listener {
         if(ownershipReconnect&&sessionCurrent()){ownershipReconnect=false;reconnectOwnership();return;}
         ownershipInventory=false;ownershipReading=false;ownership.disconnected();
         releaseRecordingWake();
-        if(syncing||syncScheduled||receiver!=null||pending.equals("download"))syncFailed(reason);
+        if(checkpoint!=null || !transferTasks.isEmpty()){
+            if(checkpoint!=null)try{checkpoint.retry(false);}catch(IOException e){log(e.getMessage());}
+            resetSync();recoveryStage="waiting_device";wakeRecovery(2000);
+        }else if(syncing||syncScheduled||receiver!=null||pending.equals("download"))syncFailed(reason);
         abortTransfer();connected=false;authorized=false;recordState=-1;pending="";operation++;
         if(autoProbing){autoProbing=false;nextAutomaticProbe();return;}
         if(fallbackToScan())return;
@@ -513,7 +530,7 @@ public final class JwdService extends Service implements JwdBle.Listener {
         handler.postDelayed(()->{
             if(generation!=operation||pending.isEmpty()||destroyed)return;
             if(pending.equals("delete")){finishCleanup(false,true);return;}
-            if(pending.equals("download")){transferFailed("Transfer did not start in time. Reconnect and try again.");return;}
+            if(pending.equals("download")){transferFailed("Recorder transfer did not start",requestedOffset>0);return;}
             String old=pending;pending="";message="Recorder did not confirm the action ("+old+"). Refresh device status or reconnect.";
             if(old.equals("register_identity")){
                 connectionStage="gatt_ready";message=REGISTRATION_UNAVAILABLE;log(message);publish();return;
@@ -583,13 +600,37 @@ public final class JwdService extends Service implements JwdBle.Listener {
             case "DIRS":if(pending.equals("dirs")&&p.length>2){String dir=JwdProtocol.part(p[2]);if(!dirs.contains(dir))dirs.add(dir);}break;
             case "DIRS_SUM":if(pending.equals("dirs")&&p.length>2){int total=Integer.parseInt(p[2]);done("dirs");if(total!=dirs.size()){dirs.clear();throw new IOException("Folder list is incomplete. Refresh it.");}Collections.sort(dirs,Collections.reverseOrder());message="Recorder connected · "+dirs.size()+" folders";if(ownershipInventory)nextOwnershipDirectory();else if(syncing)nextSyncDirectory();else if(!deferSync)scheduleSync();}break;
             case "F":if(pending.equals("files")&&p.length>=5&&directory.equals(p[2])){String name=JwdProtocol.part(p[3]);boolean exists=false;for(JSONObject file:files)if(file.optString("name").equals(name))exists=true;if(!exists)files.add(new JSONObject().put("name",name).put("seconds",Long.parseLong(p[4])));}break;
-            case "LIST":if(pending.equals("files")&&p.length>2){int total=Integer.parseInt(p[2]);done("files");if(total!=files.size()){files.clear();throw new IOException("File list is incomplete. Load it again.");}Collections.sort(files,(a,b)->b.optString("name").compareTo(a.optString("name")));message="Loaded "+files.size()+" recordings";if(ownershipInventory){for(JSONObject file:files)inventoryFiles.add(new JSONObject(file.toString()).put("dir",directory));nextOwnershipDirectory();}else if(syncing){for(JSONObject file:files)if(!store.deviceRecordSynced(address,directory,file.optString("name"),file.optLong("seconds")))syncFiles.add(new JSONObject(file.toString()).put("dir",directory));nextSyncDirectory();}}break;
+            case "LIST":if(pending.equals("files")&&p.length>2){int total=Integer.parseInt(p[2]);done("files");if(total!=files.size()){files.clear();throw new IOException("File list is incomplete. Load it again.");}Collections.sort(files,(a,b)->b.optString("name").compareTo(a.optString("name")));message="Loaded "+files.size()+" recordings";if(ownershipInventory){for(JSONObject file:files)inventoryFiles.add(new JSONObject(file.toString()).put("dir",directory));nextOwnershipDirectory();}else if(syncing){for(JSONObject file:files){
+                    String name=file.getString("name");long seconds=file.getLong("seconds");
+                    if(store.deviceRecordSynced(address,directory,name,seconds))continue;
+                    RecorderSyncTask item=task(directory,name,seconds,syncFolder);
+                    if(item.retryAt<=System.currentTimeMillis())syncFiles.add(new JSONObject(file.toString()).put("dir",directory));
+                    else if(deferredUntil==0||item.retryAt<deferredUntil)deferredUntil=item.retryAt;
+                }nextSyncDirectory();}}break;
+            case "C":
             case "U":
-                if(p.length>2&&p[2].equals("ERR")){transferFailed("The recorder could not read this file. Stop recording and try again.");break;}
-                if(pending.equals("download")&&p.length>2){
-                    long length=Long.parseLong(p[2]);if(raw.getParentFile().getUsableSpace()<length*10+10485760)throw new IOException("Not enough phone storage to receive and decode this file");
-                    receiver=new JwdProtocol.Receiver(raw,length);endSeen=false;done("download");lastData=SystemClock.elapsedRealtime();message="Receiving audio over Bluetooth";
-                    wake.acquire(65*60*1000L);handler.postDelayed(transferWatch,1000);log("Transfer started, declared bytes: "+length);
+                if(p.length<3)break;
+                if(p[2].equals("ERR")){
+                    if(receiver!=null||pending.equals("download"))transferFailed("Recorder stopped sending data",requestedOffset>0);
+                    break;
+                }
+                if(pending.equals("download")){
+                    long len=Long.parseLong(p[2]), start=0;
+                    if(type.equals("C")){
+                        if(checkpoint==null||requestedOffset==0)break;
+                        if(len!=checkpoint.total&&len!=requestedOffset&&len!=checkpoint.total-requestedOffset){transferFailed("Unexpected resume header",true);break;}
+                        len=checkpoint.total;start=requestedOffset;
+                    }
+                    if(len<=0)throw new IOException("Invalid recorder file length");
+                    if(checkpoint!=null){
+                        if(checkpoint.total>0&&checkpoint.total!=len)checkpoint.fullRead=true;
+                        checkpoint.total=len;checkpoint.save();raw=checkpoint.part();
+                    }
+                    if(len>(raw.getParentFile().getUsableSpace()-10485760)/10)throw new IOException("Not enough phone storage to receive and decode this file");
+                    receiver=new JwdProtocol.Receiver(raw,len,start,checkpoint==null||checkpoint.fullRead);
+                    endSeen=false;done("download");lastData=SystemClock.elapsedRealtime();
+                    recoveryStage=receiver.cursor()<receiver.received()?"recovering":"";
+                    message="Receiving audio over Bluetooth";wake.acquire(65*60*1000L);handler.removeCallbacks(transferWatch);handler.postDelayed(transferWatch,1000);
                 }break;
             case "D":
                 if(pending.equals("delete")){
@@ -597,13 +638,19 @@ public final class JwdService extends Service implements JwdBle.Listener {
                     if(result!=0)finishCleanup(result>0,false);
                 }
                 break;
-            case "OFF":if(receiver!=null){receiver.end(p.length>2?p[2]:"");endSeen=true;maybeFinish();}break;
-            case "SHUT":if(receiver!=null)transferFailed("Transfer interrupted. Reconnect and try again.");break;
+            case "OFF":if(receiver!=null){
+                try{receiver.end(p.length>2?p[2]:"");}catch(IOException invalid){transferFailed(invalid.getMessage(),true);break;}
+                if(!endSeen)lastData=SystemClock.elapsedRealtime();
+                endSeen=true;maybeFinish();
+            }break;
+            case "SHUT":if(receiver!=null||pending.equals("download"))transferFailed("Recorder stopped sending data");break;
         }
         publish();
     }
     private void recording(String name,long seconds) throws JSONException {
-        if(receiver!=null||pending.equals("download")){transferFailed("Recording started during transfer. Stop recording before transferring files.");return;}
+        if(receiver!=null||pending.equals("download")){
+            abortTransfer();done("download");recoveryStage="waiting_device";
+        }
         if (pending.equals("start") && !name.isEmpty()) {
             String confirmedStart = seconds >= 0 && seconds <= 15
                 ? java.time.Instant.now().minusSeconds(seconds).toString() : null;
@@ -642,7 +689,7 @@ public final class JwdService extends Service implements JwdBle.Listener {
         if(!sessionCurrent()||ownership.blocked())return;
         if(recordState!=0||!pending.isEmpty()||receiver!=null||converting)return;
         syncScheduled=false;handler.removeCallbacks(syncLater);
-        syncing=true;syncScope=store.scope();syncFolder=folder;syncError="";cleanupFailed=false;syncFiles.clear();syncDirectory=0;refresh();publish();
+        syncing=true;syncScope=store.scope();syncFolder=folder;syncError="";deferredUntil=0;cleanupFailed=false;syncFiles.clear();syncDirectory=0;refresh();publish();
     }
     private void nextSyncDirectory()throws Exception{
         if(!syncing||recordState!=0)return;
@@ -663,6 +710,11 @@ public final class JwdService extends Service implements JwdBle.Listener {
             downloadFile(file.optString("dir"),file.optString("name"),file.optLong("seconds"));return;
         }
         syncing=false;
+        if(deferredUntil>0){
+            recoveryStage="waiting_retry";message="Waiting to retry";
+            wakeRecovery(deferredUntil-System.currentTimeMillis());publish();return;
+        }
+        recoveryStage="";
         if(!syncTarget.isEmpty()&&lastDraft.isEmpty()){
             if(syncRetry++<2){message="Waiting for the recorder to finish saving…";scheduleSync(3000);}
             else{syncError="The saved file is not available yet. Retry sync or check Device recordings.";message=syncError;}
@@ -683,30 +735,52 @@ public final class JwdService extends Service implements JwdBle.Listener {
         if(store.scope().isEmpty())throw new IOException("Sign in before syncing to this phone.");
         downloadName=JwdProtocol.part(name);downloadDir=JwdProtocol.part(dir);downloadSeconds=seconds;downloadScope=store.scope();raw=new File(store.folder(),"jwd-"+UUID.randomUUID()+".raw");
         downloadFolder=syncing ? syncFolder : store.workspaceFolder();
-        begin("download","Waiting for transfer to start",20000);ble.send("APP&U&"+dir+"&"+name);log("Device file requested");
+        requestedOffset=0;recoveryStage="";
+        if(!ownershipReading){
+            checkpoint=task(dir,name,seconds,downloadFolder);
+            downloadFolder=checkpoint.folder;raw=checkpoint.part();requestedOffset=checkpoint.offset();
+            if(raw.length()>0)recoveryStage="recovering";
+        }
+        begin("download","Waiting for transfer to start",60000);lastData=SystemClock.elapsedRealtime();
+        handler.removeCallbacks(transferWatch);handler.postDelayed(transferWatch,1000);
+        ble.send(requestedOffset>0 ? "APP&C&"+dir+"&"+name+"&"+requestedOffset : "APP&U&"+dir+"&"+name);
     }
     @Override public void audio(byte[] data){
-        if(receiver==null||!sessionCurrent()||!authorized)return; // Live packets are ignored; only complete file transfers are accepted.
-        try{receiver.write(data);lastData=SystemClock.elapsedRealtime();maybeFinish();if(lastData-lastPublish>400)publish();}catch(Exception e){transferFailed(e.getMessage());}
+        if(!sessionCurrent()||!authorized)return;
+        if(receiver==null){
+            if(pending.equals("download")&&checkpoint!=null)transferFailed("Recorder data arrived before the file header");
+            return;
+        }
+        if(data.length==0)return;
+        try{
+            receiver.write(data);lastData=SystemClock.elapsedRealtime();
+            recoveryStage=receiver.cursor()<receiver.received()?"recovering":receiver.cursor()==receiver.expected?"waiting_end":"";
+            maybeFinish();if(lastData-lastPublish>400)publish();
+        }catch(Exception e){transferFailed(e.getMessage(),true);}
     }
     private final Runnable transferWatch=new Runnable(){public void run(){
-        if(receiver==null)return;
-        if(SystemClock.elapsedRealtime()-lastData>(endSeen?5000:30000)){transferFailed("File transfer timed out or is incomplete. No uploadable file was created.");return;}
+        if(receiver==null&&!pending.equals("download"))return;
+        long idle=SystemClock.elapsedRealtime()-lastData;
+        if(idle>=(receiver!=null&&endSeen?5000:60000)){
+            transferFailed("Waiting for recorder",receiver==null&&requestedOffset>0);return;
+        }
+        if(idle>=30000&&!"waiting_end".equals(recoveryStage)){recoveryStage="waiting_data";publish();}
         handler.postDelayed(this,1000);
     }};
     private void maybeFinish()throws Exception{
         if(receiver==null||!receiver.complete())return;
-        JwdProtocol.VerifiedFile verified=receiver.finish();
-        String verification=verified.verification();
+        JwdProtocol.Receiver completed=receiver;completed.close();
+        RecorderSyncTask completedTask=checkpoint;checkpoint=null;recoveryStage="";
         receiver=null;handler.removeCallbacks(transferWatch);converting=true;pending="";
         String identity=downloadScope,mac=address,dir=downloadDir,name=downloadName,knownHardware=ownership.syncIdentity();long seconds=downloadSeconds;File source=raw;raw=null;
         String destination = downloadFolder;
         long link=linkGeneration;
-        message="File received. Verifying and decoding audio…";log(verification.equals("crc32_verified")?"Checksum verified":"Checksum unavailable. File length verified.");publish();
+        message="File received. Verifying and decoding audio…";publish();
         decoder.execute(()->{
             try{
                 if(!identity.equals(store.scope()))throw new IOException("The account changed. The original file was kept without adding it to another account.");
-                String digest=verified.sha256();
+                JwdProtocol.VerifiedFile verified=completed.finish();
+                String verification=verified.verification(), digest=verified.sha256();
                 if(ownershipReading){
                     source.delete();handler.post(()->{converting=false;releaseWake();try{inventoryEntries.add(dir+"/"+name+"|"+seconds+"|"+digest);nextOwnershipFile();}catch(Exception e){ownership.fail(e.getMessage());}});return;
                 }
@@ -730,8 +804,9 @@ public final class JwdService extends Service implements JwdBle.Listener {
                 boolean savedForCleanup=store.deviceRecordSynced(identity,mac,dir,name,seconds,id)
                     &&savedBytes>0&&digest.equals(draft.optString("jwd_source_sha256"));
                 try{if(identity.equals(store.scope()))UploadQueue.saved(this,draft);}catch(Exception ignored){/* The verified local draft remains available for manual retry. */}
-                source.delete();
+                if(completedTask==null)source.delete();else completedTask.remove();
                 handler.post(()->{
+                    if(completedTask!=null)transferTasks.remove(completedTask.meta);
                     converting=false;releaseWake();
                     if(destroyed||!sessionCurrent()||!identity.equals(store.scope())||link!=linkGeneration||!mac.equals(address))return;
                     if(syncTarget.isEmpty()&&lastDraft.isEmpty()||matchesTarget(name)){
@@ -753,10 +828,14 @@ public final class JwdService extends Service implements JwdBle.Listener {
                     }else publish();
                 });
             }catch(Exception e){
-                source.delete();
+                if(completedTask==null)source.delete();
                 handler.post(()->{
                     converting=false;releaseWake();
                     if(destroyed||!sessionCurrent()||!identity.equals(store.scope())||link!=linkGeneration)return;
+                    if(completedTask!=null){
+                        checkpoint=completedTask;
+                        transferFailed(e.getMessage(),true);return;
+                    }
                     syncFailed(e.getMessage());
                     if(ownership.changing()){ownershipInventory=false;ownershipReading=false;ownership.fail(e.getMessage());}
                     else problem("Audio could not finish syncing: "+e.getMessage()+". Original audio is kept.");
@@ -775,10 +854,19 @@ public final class JwdService extends Service implements JwdBle.Listener {
     private void advanceSync(){
         try{nextSyncFile();}catch(Exception e){syncFailed(e.getMessage());problem(e.getMessage());}
     }
-    private void transferFailed(String reason){abortTransfer();syncFailed(reason);ble.close();authorized=false;connected=false;recordState=-1;pending="";operation++;if(ownership.changing()){ownershipInventory=false;ownershipReading=false;ownership.fail(reason);}else problem(reason);}
+    private void transferFailed(String reason){transferFailed(reason,false);}
+    private void transferFailed(String reason,boolean fresh){
+        if(checkpoint!=null && !ownership.changing()){
+            String stage="recovering";
+            try{checkpoint.retry(fresh);if(checkpoint.failures>=3)stage="waiting_retry";}
+            catch(IOException failure){abortTransfer();syncFailed(failure.getMessage());problem(failure.getMessage());return;}
+            abortTransfer();resetSync();ble.close();linkGeneration++;authorized=false;connected=false;recordState=-1;pending="";operation++;
+            recoveryStage=stage;message=reason;wakeRecovery(2000);publish();return;
+        }
+        abortTransfer();syncFailed(reason);ble.close();authorized=false;connected=false;recordState=-1;pending="";operation++;if(ownership.changing()){ownershipInventory=false;ownershipReading=false;ownership.fail(reason);}else problem(reason);}
     private void abortTransfer(){
         handler.removeCallbacks(transferWatch);if(receiver!=null)try{receiver.close();}catch(Exception ignored){}receiver=null;
-        if(raw!=null){raw.delete();raw=null;}if(!converting)releaseWake();
+        if(raw!=null&&checkpoint==null)raw.delete();raw=null;checkpoint=null;if(!converting)releaseWake();
     }
     private void releaseWake(){if(wake!=null&&wake.isHeld())wake.release();}
     private void log(String s){logs.add(new SimpleDateFormat("HH:mm:ss",Locale.CHINA).format(new Date())+" "+s);while(logs.size()>60)logs.remove(0);}
@@ -794,6 +882,22 @@ public final class JwdService extends Service implements JwdBle.Listener {
         if(destroyed)return;try{
             JSONObject s=new JSONObject().put("message",message).put("connection_stage",connectionStage).put("jwd_service_verified",gattVerified).put("system_pairing_requested",pairingRequested).put("system_pairing_variant",pairingVariant).put("system_pairing_stage",pairingStage).put("scanning",scanning).put("compatibility_scan",compatibilityScanning).put("connected",connected).put("authorized",authorized).put("name",deviceName).put("address",address).put("battery",battery).put("firmware",firmware).put("capacity",capacity).put("record_state",recordState).put("record_name",recordName).put("record_start",recordStart).put("directory",directory).put("pending",pending).put("converting",converting).put("last_draft",lastDraft).put("busy",converting||receiver!=null||!pending.isEmpty()).put("receiving",receiver!=null||pending.equals("download")).put("received",receiver==null?0:receiver.received()).put("expected",receiver==null?0:receiver.expected).put("devices",verifiedDevices()).put("dirs",new JSONArray(dirs)).put("files",new JSONArray(files)).put("log",new JSONArray(logs));
             s.put("ownership",ownership.view()).put("syncing",syncing||syncScheduled).put("sync_target",syncTarget).put("sync_error",syncError).put("cleanup_failed",cleanupFailed).put("busy",syncing||syncScheduled||converting||receiver!=null||!pending.isEmpty()||ownership.changing()&&compatibilityToken.isEmpty());
+            JSONArray rows=new JSONArray();
+            for(JSONObject file:files)rows.put(new JSONObject(file.toString()));
+            RecorderSyncTask visible=checkpoint;
+            for(RecorderSyncTask item:transferTasks.values()){
+                if(!item.device.equals(address)||!item.root.equals(store.folder()))continue;
+                if(visible==null)visible=item;
+                JSONObject row=null;
+                for(int n=0;n<rows.length();n++){
+                    JSONObject f=rows.getJSONObject(n);
+                    if(item.name.equals(f.optString("name"))&&item.directory.equals(f.optString("dir",directory))){row=f;break;}
+                }
+                if(row==null){row=new JSONObject().put("name",item.name).put("dir",item.directory);rows.put(row);}
+                row.put("sync_task",true).put("sync_active",item==checkpoint).put("sync_waiting",item.retryAt>System.currentTimeMillis());
+            }
+            s.put("files",rows).put("recovery_stage",recoveryStage);
+            if(receiver==null&&visible!=null){s.put("received",visible.part().length()).put("expected",visible.total);}
             long now=SystemClock.elapsedRealtime();
             long elapsed=recordState>0?Math.max(0,(recordState==2?recordPausedAt:now)-recordStart-recordPausedTotal)
                 :recordName.isEmpty()?0:elapsed(new JSONObject(snapshot),now);
@@ -812,6 +916,6 @@ public final class JwdService extends Service implements JwdBle.Listener {
             releaseRecordingWake();stopScan();abortTransfer();ble.close();connected=false;authorized=false;recordState=-1;pending="";operation++;
             publish();destroyed=true;releaseWake();thread.quitSafely();
         });
-        ownership.dispose();decoder.shutdownNow();super.onDestroy();
+        handler.removeCallbacks(recoveryWake);ownership.dispose();decoder.shutdownNow();super.onDestroy();
     }
 }

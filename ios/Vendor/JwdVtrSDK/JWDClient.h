@@ -180,6 +180,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)cancelImport;
 
 /** 断点续传：从指定位置继续下载文件 */
+- (void)holdBLEFileEndUntilAcknowledged;
+- (void)acknowledgeBLEFileEnd;
 - (void)resumeFile:(NSString *)dir fileName:(NSString *)fileName breakTime:(long)breakTime;
 
 /** 删除设备上的指定文件 */

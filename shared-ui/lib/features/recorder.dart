@@ -170,19 +170,43 @@ class RecorderTransferStatus extends StatelessWidget {
         ),
       );
     }
-    if (!model.syncingRecorder) return const SizedBox.shrink();
-    final verifying = device.syncStage == 'verifying';
-    final receiving = device.receiving && !verifying;
-    final progress = receiving && device.expectedBytes > 0
+    const recovery = {
+      'waiting_data',
+      'waiting_device',
+      'waiting_retry',
+      'waiting_end',
+      'recovering',
+    };
+    final stage = device.syncStage;
+    if (!model.syncingRecorder && !recovery.contains(stage))
+      return const SizedBox.shrink();
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final tasks = jsonRows(
+      device.filesJson,
+    ).where((row) => row['sync_task'] == true).toList();
+    final active =
+        tasks.where((row) => row['sync_active'] == true).firstOrNull ??
+        tasks.firstOrNull;
+    final progress =
+        (device.receiving || recovery.contains(stage)) &&
+            device.expectedBytes > 0
         ? (device.receivedBytes / device.expectedBytes).clamp(0.0, .99)
         : null;
-    final title = device.syncStage == 'cleaning'
-        ? 'Removing saved recording from recorder'
-        : verifying
-        ? 'Verifying complete recording'
-        : receiving
-        ? 'Syncing from recorder'
-        : 'Preparing to sync recording';
+    final title = switch (stage) {
+      'waiting_data' => zh ? '等待录音卡响应' : 'Waiting for recorder data',
+      'waiting_device' => zh ? '等待录音卡连接' : 'Waiting for recorder',
+      'waiting_retry' => zh ? '等待重试' : 'Waiting to retry',
+      'waiting_end' => zh ? '等待录音卡确认' : 'Waiting for recorder confirmation',
+      'recovering' => zh ? '正在恢复同步' : 'Resuming transfer',
+      'cleaning' => ui(context, 'Removing saved recording from recorder'),
+      'verifying' => ui(context, 'Verifying complete recording'),
+      _ => ui(
+        context,
+        device.receiving
+            ? 'Syncing from recorder'
+            : 'Preparing to sync recording',
+      ),
+    };
     final colors = Theme.of(context).colorScheme;
     return Card(
       elevation: 0,
@@ -197,23 +221,26 @@ class RecorderTransferStatus extends StatelessWidget {
               children: [
                 Icon(Icons.sync, size: 18, color: colors.primary),
                 const SizedBox(width: 10),
-                Expanded(child: UiText(title)),
+                Expanded(child: Text(title)),
                 if (progress != null) Text('${(progress * 100).round()}%'),
-                if (receiving)
-                  IconButton(
-                    tooltip: ui(context, 'Pause transfer'),
+                if (stage == 'waiting_retry' &&
+                    device.connected &&
+                    !device.busy)
+                  TextButton(
                     onPressed: () => perform(
                       context,
-                      () => model.host.controlDevice(
-                        DeviceAction.cancelTransfer,
-                        '',
-                        '',
-                      ),
+                      () => model.host.controlDevice(DeviceAction.sync, '', ''),
                     ),
-                    icon: const Icon(Icons.pause_circle_outline),
+                    child: Text(zh ? '立即重试' : 'Retry now'),
                   ),
               ],
             ),
+            if (active != null)
+              Text(
+                text(active['name']),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             const SizedBox(height: 8),
             LinearProgressIndicator(value: progress, minHeight: 3),
           ],
@@ -892,9 +919,9 @@ class _RecorderSheetState extends State<RecorderSheet> {
                       side: BorderSide(
                         color: Theme.of(context).colorScheme.outlineVariant,
                       ),
-                      backgroundColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerLowest,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerLowest,
                     ),
                     onPressed: active ? () => control(false) : null,
                     child: UiText(c.phase == 'paused' ? 'Resume' : 'Pause'),
@@ -915,9 +942,9 @@ class _RecorderSheetState extends State<RecorderSheet> {
                       side: BorderSide(
                         color: Theme.of(context).colorScheme.outlineVariant,
                       ),
-                      backgroundColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerLowest,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerLowest,
                     ),
                     onPressed: active ? () => control(true) : null,
                     child: const UiText('Stop'),
@@ -1024,9 +1051,9 @@ class _RecorderSheetState extends State<RecorderSheet> {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .outlineVariant,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.outlineVariant,
                                       ),
                                     ),
                                     child: Icon(

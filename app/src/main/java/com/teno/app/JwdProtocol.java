@@ -65,31 +65,52 @@ public final class JwdProtocol {
     /** Ordered, bounded disk receiver. Neither byte count nor OFF alone means success. */
     public static final class Receiver implements Closeable {
         public final File file;public final long expected;
-        private final FileOutputStream out;private final CRC32 checksum=new CRC32();
-        private final MessageDigest digest;
-        private long received;private boolean ended,closed;private String deviceCrc="";
-        public Receiver(File file,long expected)throws IOException{
-            if(expected<=0)throw new IOException("Invalid recorder file length");
-            try{digest=MessageDigest.getInstance("SHA-256");}
-            catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
-            this.file=file;this.expected=expected;out=new FileOutputStream(file,false);
+        private final RandomAccessFile out;
+        private long received, cursor;
+        private boolean ended,closed;
+        private String deviceCrc="";
+        public Receiver(File file,long expected)throws IOException { this(file,expected,0,true); }
+        public Receiver(File file,long expected,long offset,boolean overwrite)throws IOException {
+            if(expected<=0 || offset<0)throw new IOException("Invalid recorder file length");
+            this.file=file;this.expected=expected;
+            out=new RandomAccessFile(file,"rw");
+            try {
+                if(overwrite)out.setLength(0);
+                received=out.length();
+                if(offset>received||received>expected)throw new IOException("Recorder checkpoint exceeds file length");
+                cursor=offset;out.seek(offset);
+            } catch(IOException e){out.close();throw e;}
         }
         public long received(){return received;}
+        public long cursor(){return cursor;}
         public void write(byte[] b)throws IOException{
-            if(closed||b.length>expected-received)throw new IOException("Received data exceeds the declared file length");
-            out.write(b);checksum.update(b,0,b.length);digest.update(b);received+=b.length;
+            if(closed||b.length>expected-cursor)throw new IOException("Received data exceeds the declared file length");
+            int known=(int)Math.min(b.length,received-cursor);
+            if(known>0){
+                byte[] old=new byte[known];out.readFully(old);
+                for(int i=0;i<known;i++)if(old[i]!=b[i])throw new IOException("Recorder checkpoint differs");
+            }
+            if(known<b.length)out.write(b,known,b.length-known);
+            cursor+=b.length;received=Math.max(received,cursor);
         }
         public void end(String value)throws IOException{String next=crc(value);if(ended&&!deviceCrc.equals(next))throw new IOException("The final checksum does not match");deviceCrc=next;ended=true;}
-        public boolean complete(){return ended&&received==expected;}
+        public boolean complete(){return ended&&cursor==expected&&received==expected;}
         public VerifiedFile finish()throws IOException{
             if(!complete())throw new IOException("The complete file has not been received");
-            out.getFD().sync();close();
+            close();
+            CRC32 checksum=new CRC32();
+            MessageDigest digest;
+            try{digest=MessageDigest.getInstance("SHA-256");}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+            try(InputStream input=new FileInputStream(file)){
+                byte[] buffer=new byte[262144];int n;
+                while((n=input.read(buffer))!=-1){checksum.update(buffer,0,n);digest.update(buffer,0,n);}
+            }
             String actual=String.format(Locale.ROOT,"%08X",checksum.getValue());
             if(!deviceCrc.isEmpty()&&!actual.equals(deviceCrc))throw new IOException("Checksum failed. Transfer the file again.");
             if(file.length()!=expected)throw new IOException("Local file length does not match");
             String sha256=String.format(Locale.ROOT,"%064x",new BigInteger(1,digest.digest()));
             return new VerifiedFile(deviceCrc.isEmpty()?"length_only":"crc32_verified",actual,sha256);
         }
-        public void close()throws IOException{if(!closed){closed=true;out.close();}}
+        public void close()throws IOException{if(!closed){closed=true;try{out.getFD().sync();}finally{out.close();}}}
     }
 }

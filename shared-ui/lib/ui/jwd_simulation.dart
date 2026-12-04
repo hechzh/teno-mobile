@@ -56,6 +56,18 @@ class JwdSimulationControl extends StatelessWidget {
             enabled: state['connected'] == true,
             onTap: () => Navigator.pop(sheet, 'drop'),
           ),
+          for (final fault in [
+            ('stall', '中途停顿 45 秒', 'Stall for 45 seconds'),
+            ('timeout', '中途停顿 60 秒', 'Stall for 60 seconds'),
+            ('device_stop', '录音卡停止传输', 'Recorder stops transfer'),
+            ('wrong_file', '文件数据不匹配', 'Mismatched file data'),
+            ('early_end', '结束信号先到', 'Early end signal'),
+            ('missing_end', '结束信号缺失', 'Missing end signal'),
+          ])
+            ListTile(
+              title: Text(zh ? fault.$2 : fault.$3),
+              onTap: () => Navigator.pop(sheet, fault.$1),
+            ),
           ListTile(
             leading: const Icon(Icons.restart_alt),
             title: Text(zh ? '重置模拟设备' : 'Reset simulated recorder'),

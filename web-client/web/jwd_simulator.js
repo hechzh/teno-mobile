@@ -27,10 +27,43 @@
       this.stage = '';
       this.status = '';
       this.received = 0;
+      this.fault = null;
+      this.current = null;
       this.nextId = 0;
       this.card = [this.file(14000)];
       this.saved = [];
       this.capture = null;
+    }
+
+    unbind() {
+      this.persist(); this.storage=null; this.scope=null; this.reset();
+    }
+
+    bind(scope, storage) {
+      if (!scope || !storage || this.scope === scope) return;
+      this.scope = scope;
+      this.storage = storage;
+      this.reset();
+      try {
+        const saved = JSON.parse(storage.getItem('teno.jwd.checkpoints.' + scope) || 'null');
+        if (saved && Array.isArray(saved.card) && Array.isArray(saved.saved)) {
+          this.card = saved.card; this.saved = saved.saved; this.nextId = saved.nextId;
+          this.remembered = saved.remembered; this.manualDisconnect = saved.manualDisconnect === true;
+          this.current = this.card.find(f => f.id === saved.current) || null;
+          this.received = this.current?.received || 0;
+          if (this.current) { this.stage = 'waiting_device'; this.scan(true); }
+        }
+      } catch (_) { /* Storage can be unavailable in private browsing. */ }
+    }
+
+    persist() {
+      if (!this.storage || !this.scope) return;
+      try {
+        this.storage.setItem('teno.jwd.checkpoints.' + this.scope, JSON.stringify({
+          card:this.card, saved:this.saved, nextId:this.nextId, current:this.current?.id,
+          remembered:this.remembered, manualDisconnect:this.manualDisconnect
+        }));
+      } catch (_) { /* The in-memory transfer still works. */ }
     }
 
     file(duration) {
@@ -46,7 +79,7 @@
 
     later(delay, action) {
       this.stopTimer();
-      this.timer = this.after(() => { this.timer = null; action(); this.notify(); }, delay);
+      this.timer = this.after(() => { this.timer = null; action(); this.persist(); this.notify(); }, delay);
     }
 
     elapsed() {
@@ -54,16 +87,16 @@
     }
 
     view() {
-      const transferring = this.stage === 'receiving' || this.stage === 'verifying';
+      const transferring = this.connected && ['receiving', 'recovering','waiting_data','waiting_end','verifying'].includes(this.stage);
       const candidate = {address, name, jwd: true, name_match: true, has_key: true, rssi: -44, gatt_status: 'verified'};
       return {
         device: {connected: this.connected, authorized: this.connected, scanning: this.scanning,
           busy: this.connecting, receiving: transferring, receivedBytes: this.received,
-          expectedBytes: this.card[0]?.size || 0, name: this.connected ? name : '',
+          expectedBytes: this.current?.size || 0, name: this.connected ? name : '',
           identifier: this.connected ? address : '', rememberedName: this.remembered ? name : '',
           rememberedIdentifier: this.remembered ? address : '', battery: this.connected ? '78%' : '',
           firmwareVersion: this.connected ? '1.2.0 SIM' : '', syncStage: this.stage, status: this.status,
-          candidates: this.found && this.available ? [candidate] : [], files: this.connected ? this.card : []},
+          candidates: this.found && this.available ? [candidate] : [], files: this.card.filter(f => this.connected || f === this.current).map(f => ({...f, sync_task: f === this.current || f.retryAt > 0, sync_active: f === this.current}))},
         capture: this.capture ? {source: 'device', phase: this.capture.since == null ? 'paused' : 'recording',
           elapsedMs: this.elapsed(), localId: this.capture.file.id, notes: this.capture.notes}
           : transferring ? {source: 'device', phase: 'saving', elapsedMs: 0} : {},
@@ -76,11 +109,12 @@
     disconnect(manual) {
       this.stopTimer();
       if (this.capture) this.finishRecording();
-      const interrupted = ['receiving', 'verifying'].includes(this.stage);
+      const interrupted = !!this.current;
       this.connected = this.scanning = this.connecting = this.found = false;
       this.manualDisconnect = manual;
-      this.stage = interrupted ? 'failed' : '';
-      this.status = interrupted ? 'Recorder sync interrupted' : 'Recorder not connected';
+      this.stage = interrupted && !manual ? 'waiting_device' : '';
+      this.status = interrupted && !manual ? 'Waiting for recorder' : 'Recorder not connected';
+      if (!manual && interrupted && this.available) this.later(1800, () => this.scan(true));
     }
 
     scan(silent) {
@@ -109,6 +143,7 @@
           this.manualDisconnect = false;
         }
         this.status = this.connected ? 'Recorder connected' : 'No recorders found';
+        if (this.connected && this.current) this.sync();
       });
     }
 
@@ -125,28 +160,68 @@
       this.stopTimer();
     }
 
+    retry(file, fresh = false) {
+      file.attempts = (file.received || 0) > (file.highWater || 0) ? 1 : (file.attempts || 0) + 1;
+      file.highWater = Math.max(file.highWater || 0, file.received || 0);
+      if (fresh) file.recheck = true;
+      file.retryAt = this.now() + (file.attempts >= 3 ? 120000 : file.attempts === 2 ? 5000 : 1200);
+      this.stage = 'recovering'; this.status = 'Resuming transfer';
+      this.later(400, () => this.sync());
+    }
+
     sync() {
-      if (this.capture || ['receiving', 'verifying'].includes(this.stage)) return;
-      if (!this.card.length) { this.status = 'No new recordings'; return; }
-      this.stage = 'receiving';
+      if (!this.connected || this.capture) return;
+      if (!this.card.length) { this.stage=''; this.current=null; this.status='No new recordings'; return; }
+      const file = this.card.find(f => (f.retryAt || 0) <= this.now());
+      if (!file) {
+        this.current = this.card.reduce((a,b) => a.retryAt <= b.retryAt ? a : b);
+        this.received = this.current.received || 0;
+        this.stage = 'waiting_retry'; this.status = 'Waiting to retry';
+        this.later(Math.max(1, this.current.retryAt - this.now()), () => this.sync()); return;
+      }
+      this.current = file; this.received = file.received || 0;
+      this.stage = this.received ? 'recovering' : 'receiving';
       this.status = 'Syncing from recorder';
+      let wire = file.recheck ? 0 : Math.max(0, this.received - 4096);
+      file.recheck = false;
       const step = () => {
-        const file = this.card[0];
-        this.received = Math.min(file.size, this.received + Math.ceil(file.size / 18));
-        if (this.received < file.size) { this.later(350, step); return; }
-        this.stage = 'verifying';
-        this.later(650, () => {
-          this.received = 0;
-          if (this.failNext) {
-            this.failNext = false;
-            this.stage = 'failed';
-            this.status = 'Could not verify the saved recording.';
-            return;
+        if (this.current !== file || !this.connected) return;
+        if (this.fault && this.received > 0) {
+          const fault=this.fault; this.fault=null;
+          if (fault === 'stall' || fault === 'timeout') {
+            this.later(30000, () => {
+              this.stage='waiting_data';
+              this.later(fault === 'stall' ? 15000 : 30000, fault === 'stall' ? step : () => this.retry(file));
+            }); return;
           }
-          this.saved.unshift(this.card.shift());
-          this.stage = '';
-          this.status = 'Recorder connected';
-          if (this.card.length) this.sync();
+          if (fault === 'device_stop' || fault === 'wrong_file') { this.retry(file, fault==='wrong_file'); return; }
+          file.tailFault = fault;
+        }
+        wire = Math.min(file.size, wire + Math.ceil(file.size / 18));
+        file.received = this.received = Math.max(this.received, wire);
+        this.stage = wire < this.received ? 'recovering' : 'receiving';
+        if (wire < file.size) {
+          if(file.tailFault==='early_end' && file.size-wire <= Math.ceil(file.size/18)){
+            delete file.tailFault; this.later(1500,step);
+          } else this.later(350,step);
+          return;
+        }
+        if (file.tailFault) {
+          const tail = file.tailFault; delete file.tailFault;
+          this.stage='waiting_end';
+          if (tail==='missing_end') { this.later(60000, () => this.retry(file)); return; }
+          this.later(1500, verify); return;
+        }
+        verify();
+      };
+      const verify = () => {
+        this.stage='verifying';
+        this.later(650, () => {
+          if (this.failNext) { this.failNext=false; this.retry(file,true); return; }
+          if (!this.saved.some(f => f.id===file.id)) this.saved.unshift(file);
+          this.card=this.card.filter(f => f.id!==file.id);
+          this.current=null; this.received=0; this.stage=''; this.status='Recorder connected';
+          if(this.card.length)this.sync();
         });
       };
       this.later(350, step);
@@ -179,16 +254,15 @@
             case 'stop':
               if (this.capture) { this.finishRecording(); this.sync(); }
               break;
-            case 'sync': this.sync(); break;
-            case 'cancelTransfer':
-              if (['receiving','verifying'].includes(this.stage)) {
-                this.stopTimer(); this.stage = 'paused'; this.status = 'Transfer paused';
-              }
+            case 'sync':
+              if (this.stage==='waiting_retry') for(const f of this.card) f.retryAt=0;
+              if (!['receiving','verifying','waiting_data','waiting_end'].includes(this.stage)) this.sync();
               break;
+            case 'cancelTransfer': break;
             default: throw new Error('Unsupported simulated device action');
           }
       }
-      this.notify();
+      this.persist(); this.notify();
       return {};
     }
 
@@ -198,13 +272,16 @@
         case 'range':
           this.available = !this.available;
           if (!this.available) this.disconnect(false);
+          else if (this.current && !this.manualDisconnect) this.scan(true);
           break;
         case 'drop': this.disconnect(false); break;
         case 'failure': this.failNext = !this.failNext; break;
+        case 'stall': case 'timeout': case 'device_stop': case 'wrong_file': case 'early_end': case 'missing_end':
+          this.fault=action; break;
         case 'reset': this.reset(); break;
         default: throw new Error('Unknown simulator setting');
       }
-      if (action !== 'state') this.notify();
+      if (action !== 'state') { this.persist(); this.notify(); }
       return {available: this.available, failNext: this.failNext, connected: this.connected};
     }
   }

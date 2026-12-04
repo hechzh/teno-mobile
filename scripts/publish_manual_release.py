@@ -107,6 +107,7 @@ def android(*, verify_web=True):
         ('topics-right-zh.png', '笔记右侧主题目录', 'Right-side note topics'),
         ('recorder-add.png', '首次添加录音卡', 'Add a recorder'),
         ('recorder-home-sync.png', '首页同步进度', 'Recorder sync on Home'),
+        ('recorder-recovery-home-zh.png', '首页自动恢复进度', 'Automatic recovery on Home'),
         ('recorder-cleanup-home-zh.png', '首页录音卡清理进度', 'Recorder cleanup on Home'),
         ('recorder-details.png', '录音卡设备页', 'Recorder details'),
     ]:

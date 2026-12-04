@@ -131,6 +131,9 @@
     }
     listen(listener) { this.listeners.push(listener); }
     view() {
+      if (this.session?.id && this.session.id !== 'authenticating' && this.simulator) {
+        try { this.simulator.bind(this.session.id, globalThis.sessionStorage); } catch (_) {}
+      }
       const sim = this.session && this.simulator ? this.simulator.view() : null;
       return {device: sim?.device, capture: sim?.capture, sequence: ++this.sequence, session: {
         signedIn: !!this.session, username: this.session?.username || '',
@@ -315,7 +318,7 @@
     async snapshot() {
       if (this.session && !this.validated) {
         const me = await this.request({method: 'GET', path: '/api/v1/me'});
-        if (this.session.id !== me.id) this.simulator?.reset();
+        if (this.session.id !== me.id) this.simulator?.unbind();
         this.session = {...this.session, id: me.id, username: me.username};
         this.validated = true; this.persist();
         await this.loadDrafts();
@@ -339,7 +342,7 @@
       this.emit(); return {};
     }
     clear() {
-      this.simulator?.reset();
+      this.simulator?.unbind();
       this.invalidateCache();
       ++this.epoch; for (const c of this.controllers) c.abort();
       for (const c of this.uploads.values()) c.abort();

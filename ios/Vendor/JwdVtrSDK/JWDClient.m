@@ -301,7 +301,7 @@ static const NSUInteger kJWDDeviceSNLength = 11;
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral didUpdateValueForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
-    if (error || !characteristic.value) return;
+    if (peripheral != self.connectedPeripheral || error || !characteristic.value) return;
     
     NSString *uuid = characteristic.UUID.UUIDString;
     
@@ -417,6 +417,11 @@ static const NSUInteger kJWDDeviceSNLength = 11;
     } else {
         [JWDSdkLogger e:TAG msg:@"蓝牙未连接"];
     }
+}
+
+- (void)holdBLEFileEndUntilAcknowledged { self.replyParser.holdsBLEEnd = YES; }
+- (void)acknowledgeBLEFileEnd {
+    if (self.replyParser.importingFile == 1) self.replyParser.importingFile = 0;
 }
 
 - (void)resumeFile:(NSString *)dir fileName:(NSString *)fileName breakTime:(long)breakTime {
