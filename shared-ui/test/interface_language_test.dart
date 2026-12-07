@@ -48,13 +48,19 @@ Future<void> chooseLoginLanguage(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+Finder navigationEntry(String label, String section, {bool wide = false}) {
+  if (wide) return find.widgetWithText(ListTile, label).first;
+  final webEntry = find.byKey(ValueKey('primary-nav-$section'));
+  return webEntry.evaluate().isNotEmpty
+      ? webEntry
+      : find.widgetWithText(NavigationDestination, label);
+}
+
 Future<void> openLanguageSettings(
   WidgetTester tester, {
   bool wide = false,
 }) async {
-  await tester.tap(
-    find.widgetWithText(wide ? ListTile : NavigationDestination, 'Settings'),
-  );
+  await tester.tap(navigationEntry('Settings', 'Settings', wide: wide));
   await tester.pumpAndSettle();
   final entry = find.widgetWithText(ListTile, 'Interface language');
   await tester.scrollUntilVisible(entry, 130);
@@ -153,7 +159,10 @@ void main() {
         await chooseSettingsLanguage(tester, '简体中文');
         await tester.tap(find.byTooltip('返回'));
         await tester.pumpAndSettle();
-        tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(0);
+        tester
+            .state<ScrollableState>(find.byType(Scrollable))
+            .position
+            .jumpTo(0);
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(find.text('外观与语言'), 130);
         await tester.pumpAndSettle();
@@ -296,7 +305,7 @@ void main() {
       await chooseSettingsLanguage(tester, '简体中文');
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(NavigationDestination, '首页'));
+      await tester.tap(navigationEntry('首页', 'Home'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('导入文件'));
       await tester.pumpAndSettle();

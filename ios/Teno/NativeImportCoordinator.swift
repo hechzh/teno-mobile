@@ -28,8 +28,8 @@ import Vision
                 var configuration = PHPickerConfiguration(); configuration.filter = .images; configuration.selectionLimit = 20
                 let picker = PHPickerViewController(configuration:configuration); picker.delegate = self; view.present(picker,animated:true)
             } else {
-                let picker = UIDocumentPickerViewController(forOpeningContentTypes:source == "audio" ? [.audio,.movie] : [.item],asCopy:false)
-                picker.allowsMultipleSelection = true; picker.delegate = self; view.present(picker,animated:true)
+                let picker = UIDocumentPickerViewController(forOpeningContentTypes:source == "attachment" ? ["pdf","doc","docx","pptx","msg","txt","md","png","jpg","jpeg"].compactMap { UTType(filenameExtension:$0) } : source == "audio" ? [.audio,.movie] : [.item],asCopy:false)
+                picker.allowsMultipleSelection = source != "attachment"; picker.delegate = self; view.present(picker,animated:true)
             }
         }
     }
@@ -89,6 +89,9 @@ import Vision
         do {
             for source in urls {
                 guard source.isFileURL, let kind = Self.kind(source.pathExtension.lowercased()) else { throw RuntimeFailure("IMPORT_FORMAT", "Choose a supported audio, video, document or PNG/JPEG file.") }
+                if options["recording_id"] != nil && (kind == "recording" || source.pathExtension.lowercased() == "ics") {
+                    throw RuntimeFailure("ATTACHMENT","Choose a document or image.")
+                }
                 let access = source.startAccessingSecurityScopedResource(); defer { if access { source.stopAccessingSecurityScopedResource() } }
                 let size = try source.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
                 let limit = kind == "recording" ? 262144000 : kind == "image" ? 20000000 : ["txt","md"].contains(source.pathExtension.lowercased()) ? 2000000 : 15000000
@@ -106,6 +109,9 @@ import Vision
                 }
                 var draft = try store.newDraft(title,ext:ext,id:id)
                 draft["template_id"] = template
+                if let recording = options["recording_id"] as? String {
+                    draft["recording_id_parent"] = recording
+                }
                 draft["folder_id"] = folder
                 try store.generationOptions(&draft,from:options)
                 let target = URL(fileURLWithPath:string(draft["path"]))

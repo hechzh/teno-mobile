@@ -189,7 +189,8 @@ void main() {
       expect(find.text('上传时间'), findsNothing);
       expect(find.byTooltip('Play recording'), findsNothing);
       await snap('note-tabs');
-      await tap(find.byTooltip('主题目录'));
+      await tap(find.byKey(const ValueKey('recording-reader-options')));
+      await tap(find.widgetWithText(ListTile, '主题目录'));
       expect(find.widgetWithText(ListTile, '反馈与定价'), findsOneWidget);
       await snap('topics-right');
       await tap(find.byTooltip('关闭'));
@@ -198,10 +199,10 @@ void main() {
       expect(find.text('录音卡试用与产品定价讨论'), findsOneWidget);
       expect(find.text('删除笔记'), findsNothing);
       await tap(primary);
-      expect(find.text('选择模板'), findsOneWidget);
+      expect(find.text('选择摘要风格'), findsOneWidget);
       expect(find.text('删除笔记'), findsNothing);
       await snap('primary-template-picker');
-      await tap(find.byTooltip('返回'));
+      await tap(find.byTooltip('关闭'));
       expect(find.text('团队决定先完成样机，再根据首轮试用反馈调整价格。'), findsOneWidget);
       await tap(current);
       await tap(current);
@@ -214,7 +215,7 @@ void main() {
       await tap(find.text('更换模板'));
       await snap('change-template');
       await tap(find.text('会议纪要').last);
-      await tap(find.text('应用模板'));
+      await tap(find.byKey(const ValueKey('regenerate-recording-note')));
       final job = host.bodies['POST /api/v1/notes/note-2/regenerate'];
       expect(job, containsPair('base_revision', 3));
       expect(job, containsPair('template_id', 'teno:meeting'));
@@ -230,18 +231,19 @@ void main() {
       expect(host.bodies['POST /api/v1/library/batch']!['items'], [
         {'type': 'note', 'id': 'note-2'},
       ]);
-      expect(find.byKey(const ValueKey('note-tab-note-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('recording-style')), findsOneWidget);
       expect(current, findsNothing);
       await tap(find.text('撤销'));
       expect(current, findsOneWidget);
       await tap(current);
       await tap(find.text('删除笔记'));
       await tap(find.text('确认'));
-      await tap(primary);
-      expect(find.text('选择模板'), findsOneWidget);
+      await tap(find.byKey(const ValueKey('recording-style')));
+      expect(find.text('选择摘要风格'), findsOneWidget);
       expect(find.text('删除笔记'), findsNothing);
-      await tap(find.byTooltip('返回'));
-      await tap(find.byTooltip('新建笔记'));
+      await tap(find.byTooltip('关闭'));
+      await tap(find.byKey(const ValueKey('recording-reader-options')));
+      await tap(find.text('生成笔记'));
       expect(find.text('选择模板'), findsOneWidget);
       expect(find.text('输出语言'), findsOneWidget);
       await tap(find.text('会议纪要').last);

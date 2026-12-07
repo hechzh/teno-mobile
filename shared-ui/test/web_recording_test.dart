@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/core/model.dart';
+import '../lib/l10n/generated/app_localizations.dart';
 import '../lib/platform/runtime.g.dart';
 import '../lib/features/personal_recording.dart';
 import '../lib/features/personal_notes.dart';
-import '../lib/features/personal_ask.dart';
 import '../lib/ui/personal_widgets.dart';
 import 'personal_test.dart' show CoreHost, note;
 import 'fixtures.dart';
@@ -18,6 +18,21 @@ class NotesHost extends CoreHost {
   Future<String> request(String method, String path, String? body) {
     if (sharesUnavailable && path == '/api/v1/shares') {
       return Future.error(StateError('Unavailable'));
+    }
+    if (method == 'GET' && path == '/api/v1/personal/chats/chat-1/messages') {
+      return Future.value(
+        jsonEncode({
+          'items': [
+            {
+              'id': 'message-1',
+              'data': {
+                'answer': 'Clarify the first recording and import experience.',
+                'source_job_id': 'job-1',
+              },
+            },
+          ],
+        }),
+      );
     }
     return super.request(method, path, body);
   }
@@ -37,8 +52,20 @@ class NotesHost extends CoreHost {
 Json copyNote() => jsonDecode(jsonEncode(note)) as Json;
 
 Future<void> recordingOption(WidgetTester tester, String label) async {
-  await tester.tap(find.byTooltip('Recording options'));
+  if (label == 'Edit note') {
+    final edit = find.widgetWithText(TextButton, 'Edit');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    return;
+  }
+  final trigger = label == 'Version history' || label == 'Topics'
+      ? find.byKey(const ValueKey('recording-reader-options'))
+      : find.byTooltip('Recording options');
+  await tester.ensureVisible(trigger);
+  await tester.tap(trigger);
   await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text(label));
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
 }
@@ -92,6 +119,7 @@ Future<TenoModel> openNotes(
   bool web = true,
   bool dark = false,
   double scale = 1,
+  Locale? locale,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -103,6 +131,9 @@ Future<TenoModel> openNotes(
   addTearDown(model.dispose);
   await tester.pumpWidget(
     MaterialApp(
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: personalTheme(dark, webExperience: web),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(
@@ -141,10 +172,13 @@ void main() {
       );
       expect(find.text('Transcript excerpt'), findsNothing);
       expect(find.text('Private source snapshot'), findsNothing);
-      expect(find.text('[Proposed] Draft a test plan.'), findsOneWidget);
-      expect(find.text('Topics'), findsNothing);
-      await tester.tap(find.byTooltip('Topics'));
+      await tester.tap(find.text('To-dos'));
       await tester.pumpAndSettle();
+      expect(find.text('[Proposed] Draft a test plan.'), findsOneWidget);
+      await tester.tap(find.text('Note summary'));
+      await tester.pumpAndSettle();
+      expect(find.text('Topics'), findsNothing);
+      await recordingOption(tester, 'Topics');
       final drawer = tester.getRect(find.byType(Drawer));
       expect(drawer.left, greaterThan(0));
       expect(drawer.right, closeTo(390, .01));
@@ -180,7 +214,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 720);
     await tester.pumpAndSettle();
 
-    final noteBody = find.byKey(const ValueKey('web-notes-scroll'));
+    final noteBody = find.byKey(const PageStorageKey('web-notes-scroll'));
     final heading = find.text('Topics');
     final chapter = find.descendant(
       of: noteBody,
@@ -204,7 +238,7 @@ void main() {
   });
 
   testWidgets(
-    'narrative copy and editor keep overview, full prose and extracts',
+    'narrative copy and editor keep the displayed summary, chapters and key points',
     (tester) async {
       final host = NotesHost(), generated = narrativeNote();
       final data = object(generated['data']);
@@ -229,13 +263,17 @@ void main() {
       host.overrides['/api/v1/notes/note-1'] = generated;
       await openNotes(tester, host);
       await recordingOption(tester, 'Export as');
-      await tester.tap(find.text('Copy note'));
+      expect(find.text('Share'), findsOneWidget);
+      expect(find.text('Share link'), findsOneWidget);
+      expect(find.text('Export note · TXT'), findsOneWidget);
+      await tester.tap(find.text('Copy note summary'));
       await tester.pumpAndSettle();
       expect(copied, startsWith(data['summary']));
-      expect(copied, contains(data['body']));
+      for (final chapter in rows(data['chapters'])) {
+        expect(copied, contains('${chapter['title']}\n${chapter['body']}'));
+      }
       expect(copied, contains('[Open question] Confirm the test budget.'));
-      expect(copied, contains('[Proposed] Draft a test plan.'));
-      expect(copied!.split('Draft a test plan.').length, 2);
+      expect(copied, isNot(contains('Draft a test plan.')));
       expect(copied, isNot(contains('Private source snapshot')));
       await recordingOption(tester, 'Edit note');
       final fields = tester.widgetList<TextField>(find.byType(TextField));
@@ -263,7 +301,7 @@ void main() {
       };
       await openNotes(tester, host);
       await recordingOption(tester, 'Version history');
-      await tester.tap(find.text('Version 1'));
+      await tester.tap(find.widgetWithText(ListTile, 'Version 1'));
       await tester.pumpAndSettle();
       expect(find.text(object(older['data'])['summary']), findsOneWidget);
       expect(
@@ -326,8 +364,7 @@ void main() {
       tester.view.physicalSize = const Size(360, 800);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byTooltip('Topics'));
-      await tester.pumpAndSettle();
+      await recordingOption(tester, 'Topics');
       await tester.tap(find.widgetWithText(ListTile, 'Funding questions'));
       await tester.pumpAndSettle();
       expect(find.text('Funding questions').hitTestable(), findsOneWidget);
@@ -350,10 +387,13 @@ void main() {
         find.text('Make imports and automatic processing easy to find.'),
         findsOneWidget,
       );
-      expect(find.text('Review the onboarding copy.'), findsOneWidget);
-      expect(find.text('Transcript excerpt'), findsOneWidget);
-      await tester.tap(find.byTooltip('Topics'));
+      await tester.tap(find.text('To-dos'));
       await tester.pumpAndSettle();
+      expect(find.text('Review the onboarding copy.'), findsOneWidget);
+      await tester.tap(find.text('Note summary'));
+      await tester.pumpAndSettle();
+      expect(find.text('Transcript excerpt'), findsOneWidget);
+      await recordingOption(tester, 'Topics');
       await tester.tap(find.widgetWithText(ListTile, 'Launch timeline'));
       await tester.pumpAndSettle();
       expect(find.text('Launch timeline').hitTestable(), findsOneWidget);
@@ -536,7 +576,8 @@ void main() {
       );
       model.changed(host.state);
       await tester.pumpAndSettle();
-      expect(find.text('00:12 / 24:18'), findsOneWidget);
+      expect(find.text('00:12'), findsOneWidget);
+      expect(find.byType(Slider), findsOneWidget);
       await tester.tap(find.byTooltip('Pause recording'));
       await tester.pumpAndSettle();
       expect(host.playbackCalls.last, (
@@ -549,20 +590,17 @@ void main() {
       await tester.enterText(find.byType(TextField), 'What was decided?');
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<PersonalChatPage>(find.byType(PersonalChatPage)).initial,
-        [
-          {
-            'type': 'note',
-            'id': 'note-1',
-            'revision': 1,
-            'include_source': true,
-          },
-        ],
-      );
+      expect(host.bodies['POST /api/v1/personal/chats']?['contexts'], [
+        {'type': 'note', 'id': 'note-1', 'revision': 1, 'include_source': true},
+      ]);
       final question =
           host.bodies['POST /api/v1/personal/chats/chat-1/messages'];
       expect(question?['question'], 'What was decided?');
+      expect(
+        find.text('Clarify the first recording and import experience.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('recording-question')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -575,8 +613,7 @@ void main() {
       tester.view.physicalSize = const Size(360, 800);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byTooltip('Topics'));
-      await tester.pumpAndSettle();
+      await recordingOption(tester, 'Topics');
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();

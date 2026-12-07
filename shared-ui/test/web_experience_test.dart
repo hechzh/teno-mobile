@@ -36,20 +36,29 @@ void main() {
   });
 
   testWidgets(
-    'browser home opens the shared Note Halo image without device commands',
+    'browser home opens offline Halo details before entering the isolated pairing preview',
     (tester) async {
       final model = browserModel();
       await tester.pumpWidget(TenoApp(model: model, initialize: false));
-      await tester.tap(find.byTooltip('Note Halo'));
+      await tester.tap(find.byTooltip('Halo'));
       await tester.pumpAndSettle();
-      expect(find.text('Note Halo'), findsOneWidget);
-      expect(
-        find.text('Use the Teno mobile app to connect and sync your recorder.'),
-        findsOneWidget,
-      );
+      expect(find.text('Device information'), findsOneWidget);
+      expect(find.text('Not connected'), findsOneWidget);
+      expect(find.text('Estimated recording time: reconnect to view'), findsOneWidget);
+      await tester.tap(find.text('Battery level'));
+      await tester.pumpAndSettle();
+      expect(find.text('The device is disconnected. Battery and runtime will update after reconnecting.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(find.text('Connect your device'), findsOneWidget);
+      expect(find.text('Halo'), findsOneWidget);
       expect(find.text('Scan for recorders'), findsNothing);
       expect(find.text('Disconnect'), findsNothing);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.byType(PersonalHome), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

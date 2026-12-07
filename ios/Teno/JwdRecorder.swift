@@ -1015,6 +1015,7 @@ import JwdVtrSDK
                     }
                     draft["validation"] = (crc32 ?? "").isEmpty ? "length + end marker (firmware supplied no CRC)" : "length + end marker + CRC32"
                 }
+                draft["jwd_directory"] = string(entry["dir"])
                 draft["jwd_source_sha256"] = digest
                 try store.save(draft, owner:owner)
                 store.recordRecorderSync(deviceId,entry,id:stableId,owner:owner)
@@ -1091,6 +1092,7 @@ import JwdVtrSDK
         for item in pendingFiles.values {
             let match: (JSONObject) -> Bool = { string($0["dir"]) == item.directory && string($0["name"]) == item.name }
             var row = rows.first(where:match) ?? ["dir":item.directory,"name":item.name,"duration":item.duration]
+            row["folder_id"] = item.folder
             row["sync_waiting"] = item.retryAfter > Date()
             row["sync_task"] = true
             row["sync_active"] = checkpoint?.name == item.name && checkpoint?.directory == item.directory

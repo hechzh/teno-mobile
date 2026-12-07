@@ -622,7 +622,6 @@ void main() {
         await label('Launch meeting notes');
       case '33-note-editor':
         await navigatePage(tester, model, '32-note');
-        await tip('Note options');
         await label('Edit');
       case '34-document':
         await navigatePage(tester, model, '31-imports');
@@ -642,7 +641,8 @@ void main() {
         await label('Shared links');
       case '53-template-picker':
         await detail();
-        await tap(find.byTooltip('New note'));
+        await tap(find.byKey(const ValueKey('recording-reader-options')));
+        await label('Generate note');
     }
   }
 
@@ -923,13 +923,15 @@ void main() {
         switch (state) {
           case '83-audio-settings':
             await tester.tap(
-              find.byWidgetPredicate(
-                (w) =>
-                    w is Semantics && w.properties.label == 'Open audio player',
-              ),
+              find.byKey(const ValueKey('recording-reader-options')),
             );
             await tester.pumpAndSettle();
-            await tapTip('Playback speed');
+            await tapText('Open audio player');
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byTooltip('Playback speed').hitTestable().last,
+            );
+            await tester.pumpAndSettle();
           case '84-transcript-menu':
             await tester.longPress(find.textContaining('Let’s begin').last);
             await tester.pumpAndSettle();
@@ -1019,9 +1021,11 @@ void main() {
             await tapTip('Recording options');
             await tapText('Trim audio');
           case '52-transcript-variants':
-            await tapText('Edited text');
+            await tapText('Original text');
           case '54-note-versions':
-            await tester.tap(find.byTooltip('Note options'));
+            await tester.tap(
+              find.byKey(const ValueKey('recording-reader-options')),
+            );
             await tester.pumpAndSettle();
             await tapText('Version history');
           case '55-export-audio':

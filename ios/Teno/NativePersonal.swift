@@ -65,6 +65,26 @@ import QuickLook
             var draft = try store.draft(id)
             guard draft["template_frozen"] as? Bool != true, string(draft["recording_id"]).isEmpty else { throw RuntimeFailure("PROCESSING", "Processing has started. Generate a new note from recording details.") }
             draft["template_id"] = template; try store.generationOptions(&draft,from:args); try store.save(draft); return [:]
+        case "source_preferences":
+            guard !store.scope.isEmpty, string(args["scope"]) == store.scope, let recording = args["recording_id"] as? String else { throw RuntimeFailure("SOURCE", "Account changed.") }
+            let pref = key("source." + recording)
+            var value = store.preferences.data(forKey: pref).flatMap { try? jsonObject($0) } ?? [:]
+            if let changes = args["changes"] as? [String: Any] {
+                value.merge(changes) { _, new in new }
+                store.preferences.set(try jsonData(value), forKey: pref)
+            }
+            return value
+        case "note_checklist":
+            guard !store.scope.isEmpty, string(args["scope"]) == store.scope, let note = args["note_id"] as? String,
+                  let revision = args["revision"] as? Int else { throw RuntimeFailure("NOTE", "This note is no longer available.") }
+            let pref = key("note.check." + note + "." + String(revision))
+            var checked = Set(store.preferences.array(forKey: pref) as? [Int] ?? [])
+            if let index = args["index"] as? Int {
+                guard let count = args["count"] as? Int, index >= 0, index < count else { throw RuntimeFailure("NOTE", "Invalid to-do.") }
+                if args["checked"] as? Bool == true { checked.insert(index) } else { checked.remove(index) }
+                store.preferences.set(Array(checked), forKey: pref)
+            }
+            return ["checked": checked.sorted()]
         case "cache_preferences": store.preferences.set(try jsonData(args), forKey:key("settings")); return [:]
         case "workspace_destination":
             if let folder = args["folder_id"] as? String {

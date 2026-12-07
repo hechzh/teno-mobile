@@ -156,6 +156,270 @@ void main() {
     }
   });
 
+  testWidgets('recorder batch hides only its verified copies while expanded', (
+    tester,
+  ) async {
+    final host = WorkspaceHost()
+      ..state = reviewState(connected: true, networkAvailable: false);
+    final state = host.state;
+    state.device.identifier = 'halo';
+    state.device.receiving = true;
+    state.device.syncStage = 'receiving';
+    Json task(String name) => {
+      'name': name,
+      'dir': 'A',
+      'folder_id': '',
+      'sync_task': true,
+    };
+    Json draft(String id, String name, String title) => {
+      'id': id,
+      'title': title,
+      'source': 'jwd_ble',
+      'jwd_device': 'halo',
+      'jwd_directory': 'A',
+      'jwd_file': name,
+      'folder_id': '',
+      'status': 'saved',
+    };
+    final first = task('20261206_001');
+    final second = task('20261206_002');
+    final old = draft('old', '20261206_001', 'Earlier copy');
+    state.device.filesJson = jsonEncode([
+      {...first, 'sync_active': true},
+      second,
+    ]);
+    state.draftsJson = jsonEncode([old]);
+    final model = TenoModel(host: host)
+      ..changed(state)
+      ..personalCore = true;
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: personalTheme(false),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: PersonalHome(model),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('0 of 2 saved'), findsOneWidget);
+    expect(find.text('20261206_002'), findsNothing);
+    final disclosure = tester.getSemantics(
+      find.bySemanticsLabel(RegExp('0 of 2 saved')).first,
+    );
+    expect(
+      disclosure.getSemanticsData().hasAction(ui.SemanticsAction.focus),
+      isTrue,
+    );
+    disclosure.owner!.performAction(disclosure.id, ui.SemanticsAction.focus);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.text('20261206_002'), findsOneWidget);
+    expect(find.text('Earlier copy', skipOffstage: false), findsOneWidget);
+    final verified = draft('new', '20261206_001', 'Saved first');
+    state.device.filesJson = jsonEncode([
+      {...second, 'sync_active': true},
+    ]);
+    state.draftsJson = jsonEncode([old, verified]);
+    model.changed(state);
+    await tester.pump();
+    expect(find.text('1 of 2 saved'), findsOneWidget);
+    expect(find.text('Saved first', skipOffstage: false), findsNothing);
+    expect(find.text('Earlier copy', skipOffstage: false), findsOneWidget);
+    await tester.tap(find.text('1 of 2 saved'));
+    await tester.pump();
+    expect(find.text('Saved first'), findsOneWidget);
+    state.device.receiving = false;
+    state.device.syncStage = '';
+    state.device.filesJson = '[]';
+    state.draftsJson = jsonEncode([
+      old,
+      verified,
+      draft('second', '20261206_002', 'Saved second'),
+    ]);
+    model.changed(state);
+    await tester.pump();
+    expect(find.text('Synced 2 recordings'), findsOneWidget);
+    state.session.scope = 'another-account';
+    state.draftsJson = '[]';
+    model.changed(state);
+    await tester.pump();
+    expect(find.text('Synced 2 recordings'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'preview queue and both system cards preserve the same transfer',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 940);
+      addTearDown(tester.view.reset);
+      final host = WorkspaceHost()
+        ..state = reviewState(connected: true, scope: 'halo-preview');
+      host.commandOverrides['jwd_debug'] = {
+        'appearanceDate': '2026-12-05T17:14:00',
+      };
+      final state = host.state;
+      const card = 'preview-recorder';
+      const first = '2026-12-05 17:05:26',
+          second = '2026-12-05 17:05:02',
+          old = '2026-11-29 16:42:02';
+      Json task(
+        String name,
+        int bytes,
+        int durationMs, {
+        bool active = false,
+      }) => {
+        'dir': 'SIM',
+        'name': name,
+        'size': bytes,
+        'duration_ms': durationMs,
+        'sync_task': true,
+        'sync_active': active,
+        if (active) 'transfer_rate_bps': 262144,
+      };
+      Json receipt(String id, String name, int ms) => {
+        'id': id,
+        'title': name,
+        'duration_ms': ms,
+        'source': 'jwd_ble',
+        'simulated': true,
+        'jwd_device': card,
+        'jwd_directory': 'SIM',
+        'jwd_file': name,
+      };
+      final earlier = receipt('old', old, 36000);
+      state.draftsJson = jsonEncode([earlier]);
+      state.device
+        ..identifier = card
+        ..rememberedIdentifier = card
+        ..battery = '86%'
+        ..syncStage = 'receiving'
+        ..receiving = true
+        ..receivedBytes = 262144
+        ..expectedBytes = 4194304
+        ..filesJson = jsonEncode([
+          task(first, 4194304, 131000, active: true),
+          task(second, 8388608, 483000),
+        ]);
+      final model = TenoModel(
+        host: host,
+        webExperience: true,
+        simulatesRecorder: true,
+      )..changed(state);
+      addTearDown(model.dispose);
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: personalTheme(false),
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: PersonalHome(model),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      const headline = '正在从 Halo 同步录音 · 第 1 / 2 条';
+      expect(find.text(headline), findsOneWidget);
+      expect(find.textContaining('2分11秒'), findsOneWidget);
+      expect(find.textContaining('8分03秒'), findsOneWidget);
+      expect(find.textContaining('36秒'), findsOneWidget);
+      expect(find.text('256 KB/s（演示）'), findsOneWidget);
+      await screenshot(tester, boundary, 'halo-transfer');
+
+      await tester.tap(find.text('86%'));
+      await tester.pumpAndSettle();
+      expect(find.text('添加设备'), findsOneWidget);
+      await screenshot(tester, boundary, 'halo-device-menu');
+      await tester.tap(find.text('86%'));
+      await tester.tap(find.text(headline));
+      await tester.pumpAndSettle();
+      expect(find.text(first), findsOneWidget);
+      expect(find.text(second), findsOneWidget);
+      expect(find.text(old), findsOneWidget);
+      expect(find.textContaining('2分11秒'), findsNothing);
+      Iterable<double?> bars() => tester
+          .widgetList<LinearProgressIndicator>(
+            find.byType(LinearProgressIndicator),
+          )
+          .map((bar) => bar.value);
+      expect(bars(), [1 / 48, 1 / 16, 0.0]);
+      await screenshot(tester, boundary, 'halo-queue');
+
+      state.device
+        ..connected = false
+        ..authorized = false
+        ..identifier = ''
+        ..battery = ''
+        ..receiving = false
+        ..syncStage = 'waiting_device';
+      model.changed(state);
+      await tester.pumpAndSettle();
+      expect(find.text('等待重连'), findsNWidgets(2));
+      expect(find.text('未连接'), findsOneWidget);
+      expect(bars(), [1 / 48, 1 / 16, 0.0]);
+      await screenshot(tester, boundary, 'halo-interrupted');
+
+      state.device
+        ..connected = true
+        ..authorized = true
+        ..identifier = card
+        ..battery = '86%'
+        ..syncStage = ''
+        ..filesJson = '[]';
+      state.draftsJson = jsonEncode([
+        receipt('b', second, 483000),
+        receipt('a', first, 131000),
+        earlier,
+      ]);
+      model.changed(state);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('已同步 2 条录音'));
+      await tester.pumpAndSettle();
+      for (final name in [first, second, old]) {
+        expect(find.text(name), findsOneWidget);
+      }
+      expect(bars(), isEmpty);
+      await screenshot(tester, boundary, 'halo-complete');
+
+      for (final surface in [
+        ('iOS 锁屏', '点击传输卡片，模拟解锁后返回 App', 'lock'),
+        ('iOS 灵动岛', '点击灵动岛，返回 App 查看同步明细', 'island'),
+      ]) {
+        await tester.tap(find.text('已同步 2 条录音'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('App 内'));
+        await tester.tap(find.text('App 内'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(surface.$1).last);
+        await tester.pumpAndSettle();
+        expect(find.text(surface.$2), findsOneWidget);
+        expect(
+          find.text('17:14'),
+          surface.$3 == 'lock' ? findsNWidgets(2) : findsOneWidget,
+        );
+        if (surface.$3 == 'lock')
+          expect(find.text('来自 Halo 的 2 个文件 · 已完成 2/2'), findsOneWidget);
+        await screenshot(tester, boundary, 'halo-${surface.$3}');
+        await tester.tap(find.bySemanticsLabel(RegExp('查看同步状态')).first);
+        await tester.pumpAndSettle();
+        expect(find.text('已同步 2 条录音'), findsOneWidget);
+        expect(find.text('本次同步的 2 条录音'), findsNothing);
+        expect(bars(), isEmpty);
+        expect(find.text(first), findsOneWidget);
+        expect(find.text(old), findsOneWidget);
+      }
+      expect(host.requests, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('personal home lists scoped files and creates a workspace', (
     tester,
   ) async {
@@ -200,7 +464,7 @@ void main() {
     }
 
     expect(find.text('录音卡试用与产品定价讨论'), findsOneWidget);
-    expect(find.text('最近文件'), findsOneWidget);
+    expect(find.text('全部文件夹'), findsOneWidget);
     expect(find.text('内容简报'), findsNothing);
     await screenshot(tester, boundary, 'workspace-home');
     await tap(find.text('个人空间'));

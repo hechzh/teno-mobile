@@ -126,12 +126,18 @@ void main() {
               tester.element(find.byType(PersonalHome, skipOffstage: false)),
               source,
             );
-            Finder navigation(String title) => find.widgetWithText(
-              ['desktop', 'wide'].contains(mode)
-                  ? ListTile
-                  : NavigationDestination,
-              label(title),
-            );
+            Finder navigation(String title) {
+              if (['desktop', 'wide'].contains(mode))
+                return find.widgetWithText(ListTile, label(title)).first;
+              if (web)
+                return find.byKey(
+                  ValueKey(
+                    'primary-nav-${title == 'Assistant' ? 'Ask Teno' : title}',
+                  ),
+                );
+              return find.widgetWithText(NavigationDestination, label(title));
+            }
+
             Future<void> snap(String name) async {
               expect(tester.takeException(), isNull, reason: name);
               final directory = Platform.environment['TENO_MVP_SCREENSHOTS'];
@@ -167,16 +173,25 @@ void main() {
             }
 
             await snap('home');
-            await click(find.text(label('View all')));
+            if (web) {
+              await click(find.byTooltip(label('Switch workspace')));
+              await click(
+                find.widgetWithText(PopupMenuItem<String>, label('Library')),
+              );
+            } else {
+              await click(find.text(label('View all')));
+            }
             await snap('library');
             await click(find.byTooltip(label('Search')));
             await snap('search');
             await click(find.byTooltip(label('Back')));
             await click(navigation('Home'));
             await click(
-              find.byWidgetPredicate(
-                (w) => w is CoreTile && w.item['id'] == 'record-1',
-              ),
+              web
+                  ? find.byKey(const ValueKey('library-row-record-1'))
+                  : find.byWidgetPredicate(
+                      (w) => w is CoreTile && w.item['id'] == 'record-1',
+                    ),
             );
             await snap('notes');
             await click(find.text(label('Source')));
@@ -187,7 +202,8 @@ void main() {
             await click(find.text(label('Share link')));
             await snap('share-link');
             await click(find.text(label('Done')));
-            await click(find.byTooltip(label('New note')));
+            await click(find.byKey(const ValueKey('recording-reader-options')));
+            await click(find.text(label('Generate note')));
             await snap('templates');
             await click(find.byTooltip(label('Back')));
             await click(find.byTooltip(label('Back to library')));

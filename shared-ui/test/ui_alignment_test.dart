@@ -335,18 +335,17 @@ void main() {
         model,
         PersonalRecordingPage(model, 'record-1', transcriptOnly: true),
       );
-      await tap(tester, find.text('00:00:14'));
+      await tap(tester, find.text('00:14'));
       expect(host.actions.last['position'], 14000);
       expect(host.actions.last['id'], 'record-1');
+      await tap(tester, find.byKey(const ValueKey('recording-reader-options')));
+      await tap(tester, find.text('Open audio player'));
       await tap(
         tester,
-        find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.label == 'Open audio player',
-        ),
+        find.byTooltip('Forward 15 seconds').hitTestable().last,
       );
-      await tap(tester, find.byTooltip('Forward 15 seconds'));
       expect(host.actions.last['position'], 15000);
-      await tap(tester, find.byTooltip('Playback speed'));
+      await tap(tester, find.byTooltip('Playback speed').hitTestable().last);
       expect(find.text('Audio settings'), findsOneWidget);
       await tap(tester, find.text('1.75×'));
       expect(host.actions.last['speed'], 1.75);

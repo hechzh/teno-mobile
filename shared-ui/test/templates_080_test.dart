@@ -173,9 +173,19 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(recording.hitTestable());
         await tester.pumpAndSettle();
-        await tester.tap(
-          hasNote ? find.byTooltip('New note') : find.text('Generate'),
-        );
+        Future<void> openGenerator() async {
+          if (hasNote) {
+            await tester.tap(
+              find.byKey(const ValueKey('recording-reader-options')),
+            );
+            await tester.pumpAndSettle();
+          }
+          final button = find.text(hasNote ? 'Generate note' : 'Generate');
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+        }
+
+        await openGenerator();
         await tester.pumpAndSettle();
         expect(find.byType(PersonalTemplatePicker), findsOneWidget);
         await tester.pageBack();
@@ -184,9 +194,7 @@ void main() {
           host.requests.where((r) => r == 'POST $recordingNotes'),
           isEmpty,
         );
-        await tester.tap(
-          hasNote ? find.byTooltip('New note') : find.text('Generate'),
-        );
+        await openGenerator();
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Search'));
         await tester.pumpAndSettle();

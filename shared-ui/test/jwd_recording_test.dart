@@ -294,7 +294,7 @@ void main() {
     host.state.device.authorized = true;
     final model = personal.coreModel(host);
     await mountRecorder(tester, DevicePage(model));
-    await tapVisible(tester, find.text('Sync recordings to this phone'));
+    await tapVisible(tester, find.text('Transfer to Teno'));
     expect(host.calls, contains('device:sync'));
     expect(host.calls.where((call) => call.startsWith('configure')), isEmpty);
     expect(host.state.session.cloudUpload, isFalse);
@@ -365,7 +365,7 @@ void main() {
       host.state.device.scanning = true;
       host.state.device.status = 'Searching for your JWD recorder';
       await openDevice(tester, host);
-      expect(find.text('Note Halo'), findsOneWidget);
+      expect(find.text('Halo'), findsOneWidget);
       expect(find.text('Searching for your JWD recorder'), findsNothing);
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(host.calls, isNot(contains('device:scan')));
@@ -392,7 +392,7 @@ void main() {
     expect(find.text('VTR7860_P_D2A79E02'), findsOneWidget);
     expect(
       find.descendant(
-        of: find.widgetWithText(ListTile, 'Sync recordings to this phone'),
+        of: find.widgetWithText(ListTile, 'Transfer to Teno'),
         matching: find.text('Could not verify the saved recording.'),
       ),
       findsOneWidget,
@@ -654,6 +654,19 @@ void main() {
       await tester.tap(find.byTooltip('Add recorder'));
       await tester.pumpAndSettle();
 
+      final deviceContext = tester.element(find.byType(DevicePage));
+      await tester.runAsync(() async {
+        for (final asset in ['halo-wake', 'halo-charge']) {
+          await precacheImage(
+            AssetImage('assets/device-media/$asset.png'),
+            deviceContext,
+          );
+        }
+      });
+      await tapVisible(tester, find.text('Connection help'));
+      await capture('halo-wake');
+      await tapVisible(tester, find.text('No response? Check charging'));
+      await capture('halo-charge');
       await tapVisible(tester, find.text('Scan for recorders'));
       final scanning = reviewState(sequence: 2);
       scanning.device.scanning = true;
