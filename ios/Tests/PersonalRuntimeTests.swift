@@ -18,18 +18,26 @@ private final class FixtureProtocol: URLProtocol {
 final class PersonalRuntimeTests: XCTestCase {
     @MainActor func testCardStopsRetryOnOneLinkThenSkipOnlyTheFailedFile() async throws {
         let (store,api) = try fixture()
-        store.preferences.set("first",forKey:"scope")
+        store.identity("first","fixture")
         try store.saveTokens(["access_token":"fixture"])
         store.rememberRecorder("fixture-card","Fixture")
+        FixtureProtocol.respond = { request in
+            XCTAssertTrue(request.url!.path.hasSuffix("/recorders/connection-key"))
+            return (200,["device_key":String(repeating:"A",count:16)])
+        }
         let card = JwdCardFixture(), root = try store.directory()
         let cleaned = expectation(description:"Only the verified recording is removed")
         let rescanned = expectation(description:"Automatic scan remembers the skipped recording")
         var badReads = 0, goodReads = 0, deletes = [String](), saved = [String]()
+        var commands = [String]()
         var scanningAgain = false
         let audio = PCMFile.header(32000) + Data(repeating:0,count:32000)
         card.onCommand = { command in
             let parts = command.components(separatedBy:"&")
+            commands.append(parts[1])
             switch parts[1] {
+            case "SK": card.reply("MCU&SK&OK")
+            case "STE": card.reply("MCU&STE&0")
             case "LIST_DIRS":
                 card.reply("MCU&DIRS&REC"); card.reply("MCU&DIRS_SUM&1")
             case "LIST":
@@ -67,29 +75,29 @@ final class PersonalRuntimeTests: XCTestCase {
             default: break
             }
         }
-        defer { card.onCommand = nil }
-        func connect() -> JwdRecorder {
+        defer { card.onCommand = nil; FixtureProtocol.respond = nil }
+        func connect() throws -> JwdRecorder {
             let recorder = JwdRecorder(store:store,api:api,sdk:card.client,linkIsConnected:{ _ in true },saved:{ saved.append($0) })
-            recorder.ownershipReady(); recorder.onRecordStateCheck(0)
+            try recorder.ownership.connectWithKey(id:store.recorderId,name:"Fixture")
             return recorder
         }
-        let first = connect()
+        let first = try connect()
         await fulfillment(of:[cleaned],timeout:35)
         XCTAssertFalse(first.busy)
-        XCTAssertEqual(badReads,3); XCTAssertEqual(goodReads,2)
+        XCTAssertEqual(badReads,3,"\(first.status), commands \(commands)"); XCTAssertEqual(goodReads,2)
         XCTAssertEqual(deletes,["good"]); XCTAssertEqual(saved.count,1)
         let skipped = try XCTUnwrap(RecorderSyncTask.pending(root,device:"fixture-card").first)
         XCTAssertEqual(skipped.name,"bad"); XCTAssertTrue(skipped.skipped)
         XCTAssertEqual(skipped.cardFailure?.attempts,3); XCTAssertEqual(skipped.cardFailure?.reply,"MCU&U&ERR")
         XCTAssertEqual(skipped.stored(root),6000)
         XCTAssertEqual(try Data(contentsOf:skipped.part(root)),Data(repeating:7,count:6000))
-        let copied = try store.draft(try XCTUnwrap(saved.first),owner:"first")
+        let copied = try store.draft(try XCTUnwrap(saved.first),owner:store.scope)
         XCTAssertEqual(try Data(contentsOf:URL(fileURLWithPath:string(copied["path"]))),audio)
         let entry: JSONObject = ["dir":"REC","name":"bad","duration":1]
-        XCTAssertFalse(store.hasRecorderSync("fixture-card",entry,owner:"first"))
+        XCTAssertFalse(store.hasRecorderSync("fixture-card",entry,owner:store.scope))
         XCTAssertFalse(try RecorderSyncTask.open(root,device:"other-card",entry:entry,folder:"").skipped)
         scanningAgain = true
-        let second = connect()
+        let second = try connect()
         await fulfillment(of:[rescanned],timeout:15)
         XCTAssertFalse(second.busy)
         XCTAssertEqual(badReads,3); XCTAssertEqual(goodReads,2); XCTAssertEqual(deletes,["good"])
