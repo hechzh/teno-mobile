@@ -195,10 +195,30 @@ final class KeyVault {
         }
         return try jsonObject(Data(contentsOf: directory(owner).appendingPathComponent(id + ".json")))
     }
+    private func recorderSyncPrefix(_ device: String, owner: String) -> String {
+        "recorder.synced." + owner + "/" + device + "/"
+    }
     private func recorderSyncKey(_ device: String, _ entry: JSONObject, owner: String) -> String {
         let seconds = (entry["duration"] as? Int) ?? 0
-        return "recorder.synced." + owner + "/" + device + "/" + string(entry["dir"])
+        return recorderSyncPrefix(device,owner:owner) + string(entry["dir"])
             + "/" + string(entry["name"]) + "/" + String(seconds)
+    }
+    func savedRecorderNames(_ device: String) -> Set<String> {
+        guard !scope.isEmpty, !device.isEmpty else { return [] }
+        let prefix = recorderSyncPrefix(device,owner:scope)
+        var names = Set<String>()
+        for (key,value) in preferences.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            let fields = key.dropFirst(prefix.count).split(separator:"/",omittingEmptySubsequences:false)
+            guard fields.count == 3, !fields[1].isEmpty, Int(fields[2]) != nil, !string(value).isEmpty else { continue }
+            names.insert(String(fields[1]))
+        }
+        // Older builds saved the original card filename in the draft before receipts existed.
+        for draft in drafts() where string(draft["scope"]) == scope && string(draft["source"]) == "jwd_ble"
+            && string(draft["jwd_device"]) == device && !["recording","invalid"].contains(string(draft["status"])) {
+            let name = string(draft["jwd_file"])
+            if !name.isEmpty { names.insert(name) }
+        }
+        return names
     }
     func hasRecorderSync(_ device: String, _ entry: JSONObject, owner: String) -> Bool {
         preferences.string(forKey: recorderSyncKey(device, entry, owner: owner)) != nil

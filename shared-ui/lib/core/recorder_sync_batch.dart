@@ -70,9 +70,8 @@ class RecorderSyncBatch {
       expandedFolder = null;
     }
     if (!state.session.signedIn) return;
-    final tasks = jsonRows(
-      device.filesJson,
-    ).where((r) => r['sync_task'] == true);
+    final rows = jsonRows(device.filesJson);
+    final tasks = rows.where((r) => r['sync_task'] == true);
     final skippedKeys = {
       for (final row in tasks)
         if (row['sync_skipped'] == true) (text(row['dir']), text(row['name'])),
@@ -184,6 +183,10 @@ class RecorderSyncBatch {
           file.durationMs = durationMs.toInt();
       }
       _previousDrafts = seen;
+    }
+    for (final row in rows.where((r) => r['sync_previously_saved'] == true)) {
+      final key = (text(row['dir']), text(row['name']));
+      if (_files[key]?.saved == false) _files.remove(key);
     }
 
     if (!running &&

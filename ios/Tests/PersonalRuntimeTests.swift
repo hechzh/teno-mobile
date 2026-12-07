@@ -103,6 +103,83 @@ final class PersonalRuntimeTests: XCTestCase {
         XCTAssertEqual(badReads,3); XCTAssertEqual(goodReads,2); XCTAssertEqual(deletes,["good"])
     }
 
+    @MainActor func testFilenameHistoryAndWrongCardCRCOnlyCleanTheNewPlayableCopy() async throws {
+        let (store,api) = try fixture()
+        store.identity("first","fixture")
+        try store.saveTokens(["access_token":"fixture"])
+        store.rememberRecorder("fixture-card","Fixture")
+        store.recordRecorderSync("fixture-card",["dir":"OLD","name":"archived","duration":9],id:"older-save",owner:store.scope)
+        FixtureProtocol.respond = { request in
+            XCTAssertTrue(request.url!.path.hasSuffix("/recorders/connection-key"))
+            return (200,["device_key":String(repeating:"A",count:16)])
+        }
+        let card = JwdCardFixture()
+        let cleaned = expectation(description:"Only the newly saved source is cleaned")
+        let audio = PCMFile.header(32000) + Data(repeating:0,count:32000)
+        var scans = 0, reads = [String](), deletes = [String](), saved = [String]()
+        let recorder = JwdRecorder(store:store,api:api,sdk:card.client,linkIsConnected:{ _ in true },saved:{ saved.append($0) })
+        defer { recorder.cancelAccountConnection(); card.onCommand = nil; FixtureProtocol.respond = nil }
+        card.onCommand = { command in
+            let fields = command.components(separatedBy:"&")
+            switch fields[1] {
+            case "SK": card.reply("MCU&SK&OK")
+            case "STE": card.reply("MCU&STE&0")
+            case "LIST_DIRS":
+                scans += 1
+                card.reply("MCU&DIRS&ONE"); card.reply("MCU&DIRS&TWO"); card.reply("MCU&DIRS_SUM&2")
+            case "LIST":
+                if fields[2] == "ONE" {
+                    card.reply("MCU&F&ONE&archived&14"); card.reply("MCU&F&ONE&unplayable&1")
+                    card.reply("MCU&F&ONE&fresh&1"); card.reply("MCU&LIST&3")
+                } else {
+                    card.reply("MCU&F&TWO&fresh&7"); card.reply("MCU&LIST&1")
+                }
+            case "U","C":
+                reads.append(fields[2] + "/" + fields[3])
+                if fields[3] == "unplayable" {
+                    card.reply("MCU&U&1"); card.audio(Data([7])); card.reply("MCU&OFF")
+                    return
+                }
+                guard fields[2] == "ONE", fields[3] == "fresh" else { XCTFail("Unexpected read: " + command); return }
+                card.reply("MCU&U&" + String(audio.count))
+                card.audio(Data(audio.prefix(4096)))
+                card.reply("MCU&OFF&FFFFFFFF"); card.reply("MCU&OFF&00000000")
+                XCTAssertTrue(saved.isEmpty); XCTAssertTrue(deletes.isEmpty)
+                card.audio(Data(audio.dropFirst(4096)))
+            case "D":
+                deletes.append(fields[2] + "/" + fields[3])
+                XCTAssertEqual(saved.count,1)
+                card.reply("MCU&D&OK"); cleaned.fulfill()
+            default: break
+            }
+        }
+        try recorder.ownership.connectWithKey(id:store.recorderId,name:"Fixture")
+        await fulfillment(of:[cleaned],timeout:35)
+        XCTAssertEqual(scans,1)
+        XCTAssertEqual(reads,["ONE/unplayable","ONE/fresh"])
+        XCTAssertEqual(deletes,["ONE/fresh"])
+        let draft = try store.draft(try XCTUnwrap(saved.first))
+        XCTAssertEqual(try Data(contentsOf:URL(fileURLWithPath:string(draft["path"]))),audio)
+        XCTAssertEqual(string(draft["validation"]),"length + end marker + playable local copy")
+        XCTAssertEqual(store.savedRecorderNames("fixture-card"),Set(["archived","fresh"]))
+    }
+
+    @MainActor func testFilenameHistoryUsesOriginalNamesFromThisAccountAndCard() throws {
+        let (store,_) = try fixture()
+        store.identity("first","first")
+        store.preferences.set("old-receipt",forKey:"recorder.synced." + store.scope + "/card-A/old/history.opus/7")
+        var old = try store.newDraft("Renamed meeting",ext:"wav")
+        old["source"] = "jwd_ble"; old["jwd_device"] = "card-A"; old["jwd_file"] = "original.opus"
+        old["duration_ms"] = 1000
+        try store.save(old)
+        var imported = try store.newDraft("Imported title",ext:"wav")
+        imported["source"] = "import"; try store.save(imported)
+        XCTAssertEqual(store.savedRecorderNames("card-A"),Set(["history.opus","original.opus"]))
+        XCTAssertTrue(store.savedRecorderNames("card-B").isEmpty)
+        store.identity("second","second")
+        XCTAssertTrue(store.savedRecorderNames("card-A").isEmpty)
+    }
+
     @MainActor func testRecorderCheckpointRestoresAndValidatesOverlap() throws {
         let (store,_) = try fixture()
         let root = try store.directory("first")

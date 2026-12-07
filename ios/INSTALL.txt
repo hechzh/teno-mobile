@@ -1,6 +1,6 @@
-Teno iOS 1.0 / Build33 · Xcode 27 构建（最低 Xcode 26 / iOS 26 SDK）· Bundle ID com.jwd.ZhiYan
+Teno iOS 1.0 / Build34 · Xcode 27 构建（最低 Xcode 26 / iOS 26 SDK）· Bundle ID com.jwd.ZhiYan
 
-交付文件为 Teno-iOS-1.0-Build33-Xcode.zip。
+交付文件为 Teno-iOS-1.0-Build34-Xcode.zip。
 完整解压，打开 ios/Teno.xcodeproj，选择 Teno scheme。工程使用 Xcode 16 项目格式（objectVersion77），Xcode 26 与 Xcode 27 均可直接打开；最低 iOS15。
 自 2026-04-28 起，App Store Connect 要求使用 Xcode 26 或更新版本与 iOS 26 SDK 或更新版本构建。云端已改用 Xcode 27（GitHub Actions xcode-27）完成未签名 iPhone 编译、Apple Silicon 模拟器回归和原生测试；接收方需使用 Xcode 26+（推荐 27）。旧 Xcode 14.3.1 不再受支持。
 
@@ -24,7 +24,7 @@ Flutter.xcframework 的内层切片保留 Google 发布者签名（FLUTTER.IO LL
 
 录音卡同步及上传取消固定时长和大小上限。导入音视频文件最多 120 分钟、250 MiB。移除录音中的拍照功能。笔记页右上角可打开主题目录，宽屏在正文右侧固定显示目录。
 
-录音卡同步会在下载前检查本机的同步记录。本轮完整校验并保存到手机的录音，会逐条清理卡内原件。只有历史同步标记的文件继续跳过，较早版本的 iOS 同步记录可能需要校验一次来补齐去重信息。
+录音卡同步会按同一账号、同一张卡的原始文件名查找本机保存记录。已保存过的同名录音直接跳过，保留卡内原件。首次接收时以结束应答、实际字节数、可播放性和本机保存结果为准，忽略卡端 CRC32。保存成功后只清理本次新保存的那一个卡内文件。
 
 点录音首篇笔记的模板名称直接打开模板选择，取消时返回首篇正文。其他笔记可换模板或移入回收站，点「＋」可另建。录音标题随首个有效摘要生成，手动改名优先。标题区显示录音时间或标明上传时间，地点可编辑。播放在「来源」，提问使用当前笔记及对应转写。
 

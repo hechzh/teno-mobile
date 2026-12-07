@@ -64,20 +64,28 @@ import JwdVtrSDK
     private var checkpoint: RecorderSyncTask?
     private var checkpointRoot: URL?
     private var requestedOffset: Int64 = 0, wireCursor: Int64 = 0
-    private var sawEnd = false, endCRC: String?
+    private var sawEnd = false, inventoryCRC: String?
     private var recoveryStage = ""
     private var deferredUntil: Date?
     private var recoveryWake: Task<Void,Never>?
     private var pendingFiles: [String: RecorderSyncTask] = [:]
+    private var savedFileNames = Set<String>()
     private var cacheOwner = "", cacheDevice = ""
 
     private func loadTasks() {
         let owner = store.scope
         guard owner != cacheOwner || identifier != cacheDevice else { return }
-        pendingFiles.removeAll(); recoveryStage = ""
+        pendingFiles.removeAll(); savedFileNames.removeAll(); recoveryStage = ""
         cacheOwner = owner; cacheDevice = identifier
         guard store.state().signedIn, !identifier.isEmpty, let root = try? store.directory() else { return }
-        for task in RecorderSyncTask.pending(root,device:identifier) { pendingFiles[task.metadata(root).path] = task }
+        let pending = RecorderSyncTask.pending(root,device:identifier)
+        if !pending.isEmpty { savedFileNames = store.savedRecorderNames(identifier) }
+        for task in pending {
+            if savedFileNames.contains(task.name) {
+                let entry: JSONObject = ["dir":task.directory,"name":task.name,"duration":task.duration]
+                if store.hasRecorderSync(identifier,entry,owner:owner) { task.remove(root) }
+            } else { remember(task,root) }
+        }
         if !connected, !autoReconnectPaused, let first = pendingFiles.values.first(where:{ !$0.skipped }) {
             recoveryStage = "waiting_device"; received = first.stored(root); expected = first.total
         }
@@ -286,7 +294,7 @@ import JwdVtrSDK
         }
     }
     func cancelAccountConnection() {
-        recoveryWake?.cancel(); recoveryStage = ""; pendingFiles.removeAll(); cacheOwner = ""
+        recoveryWake?.cancel(); recoveryStage = ""; pendingFiles.removeAll(); savedFileNames.removeAll(); cacheOwner = ""
         ownership.cancel(); ownershipReconnectPending = false; ownershipSeeking = false
         requestGeneration += 1; connectionGeneration += 1
         cancelAutomatic(); central?.stopScan(); deadline?.cancel(); identityRead?.cancel()
@@ -788,20 +796,17 @@ import JwdVtrSDK
         do {
             let root = try store.directory()
             transferQueue = []
+            savedFileNames = store.savedRecorderNames(identifier)
             var listed = Set<String>()
-            for entry in files {
+            for entry in files where !savedFileNames.contains(string(entry["name"])) {
                 let task = try RecorderSyncTask.open(root,device:identifier,entry:entry,folder:syncFolder)
                 listed.insert(task.metadata(root).path)
-                if store.hasRecorderSync(identifier,entry,owner:store.scope) {
-                    task.remove(root); pendingFiles.removeValue(forKey:task.metadata(root).path)
-                } else {
-                    remember(task,root)
-                    if task.skipped { continue }
-                    if task.retryAfter <= Date() { transferQueue.append(entry) }
-                    else { deferredUntil = min(deferredUntil ?? task.retryAfter,task.retryAfter) }
-                }
+                remember(task,root)
+                if task.skipped { continue }
+                if task.retryAfter <= Date() { transferQueue.append(entry) }
+                else { deferredUntil = min(deferredUntil ?? task.retryAfter,task.retryAfter) }
             }
-            pendingFiles = pendingFiles.filter { !$0.value.skipped || listed.contains($0.key) }
+            pendingFiles = pendingFiles.filter { !savedFileNames.contains($0.value.name) && (!$0.value.skipped || listed.contains($0.key)) }
             nextTransfer()
         } catch { transferError(error.localizedDescription) }
     }
@@ -849,7 +854,7 @@ import JwdVtrSDK
                 checkpoint = item; remember(item,root)
                 requestedOffset = item.offset(root); received = item.stored(root); expected = item.total
             } else { requestedOffset = 0 }
-            sawEnd = false; endCRC = nil
+            sawEnd = false; inventoryCRC = nil
             recoveryStage = received > 0 ? "recovering" : ""
             status = "Downloading " + string(entry["name"])
             let generation = transferGeneration
@@ -958,26 +963,26 @@ import JwdVtrSDK
         }
         guard event == 1 else { transferError("Recorder stopped sending data"); return }
         if sawEnd {
-            if let crc32, let endCRC, endCRC.caseInsensitiveCompare(crc32) != .orderedSame { transferError("Conflicting recorder checksums",fresh:true) }
+            if let crc32, let inventoryCRC, inventoryCRC.caseInsensitiveCompare(crc32) != .orderedSame { transferError("Conflicting recorder checksums",fresh:true) }
             return
         }
-        sawEnd = true; endCRC = crc32
+        sawEnd = true; inventoryCRC = ownershipReading ? crc32 : nil
         armTransferDeadline(); finishIfReady()
     }
     private func finishIfReady() {
         guard sawEnd, !verifyingTransfer, expected > 0, wireCursor == expected, received == expected,
               let input = transferFile, let entry = transfer, let handle = transferHandle else { return }
-        let crc32 = endCRC
+        let expectedInventoryCRC = inventoryCRC
         sdk.acknowledgeBLEFileEnd()
         recoveryStage = ""; deadline?.cancel()
         do {
             try handle.synchronize(); try handle.close(); transferHandle = nil
             let size = try input.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
             guard Int64(size) == expected else {
-                transferError("Recorder transfer was incomplete. No upload was queued."); return
+                transferError("Recorder transfer was incomplete. No upload was queued.",fresh:true,fileEnded:true); return
             }
         }
-        catch { transferError(error.localizedDescription); return }
+        catch { transferError(error.localizedDescription,fileEnded:true); return }
         let owner = transferOwner, deviceId = identifier, note = store.notes("jwd:" + identifier + "|" + string(entry["name"]))
         let destination = checkpoint?.folder ?? syncFolder, sourceBytes = expected
         let generation = transferGeneration
@@ -986,16 +991,18 @@ import JwdVtrSDK
         Task {
             do {
                 guard generation == transferGeneration, owner == store.scope else { return }
-                let (crc,digest) = try await Task.detached(priority:.utility) { try RecorderSyncTask.integrity(input) }.value
+                let (localCRC,digest) = try await Task.detached(priority:.utility) { try RecorderSyncTask.integrity(input) }.value
                 guard generation == transferGeneration, owner == store.scope else { return }
-                if let crc32, !crc32.isEmpty, crc32.uppercased() != crc {
-                    transferError("Recorder checksum did not match",fresh:true); return
-                }
                 if ownershipReading {
+                    if let expectedInventoryCRC, !expectedInventoryCRC.isEmpty, expectedInventoryCRC.uppercased() != localCRC {
+                        transferError("Recorder checksum did not match",fresh:true); return
+                    }
                     ownershipEntries.append(string(entry["dir"]) + "/" + string(entry["name"]) + "|" + String((entry["duration"] as? Int) ?? 0) + "|" + digest)
                     discardTransfer(); nextTransfer(); return
                 }
-                let signature = deviceId + "|" + string(entry["dir"]) + "|" + string(entry["name"]) + "|" + crc
+                // The locally computed value is part of existing draft and upload identifiers.
+                let filename = string(entry["name"])
+                let signature = deviceId + "|" + string(entry["dir"]) + "|" + filename + "|" + localCRC
                 let stableId = "jwd-" + SHA256.hash(data:Data(signature.utf8)).map { String(format:"%02x",$0) }.joined()
                 guard owner == store.scope else { throw RuntimeFailure("ACCOUNT_CHANGED","Sign in to the original account to sync.") }
                 let header = try FileHandle(forReadingFrom:input)
@@ -1025,10 +1032,12 @@ import JwdVtrSDK
                     else { try await Task.detached(priority:.userInitiated) { try StrictAudio.decodeOpus(input,output:staged) }.value }
                 }
                 guard generation == transferGeneration, owner == store.scope else { return }
-                let duration = try await AVURLAsset(url:staged).load(.duration).seconds
+                let asset = AVURLAsset(url:staged)
+                let duration = try await asset.load(.duration).seconds
+                let playable = try await asset.load(.isPlayable)
                 guard generation == transferGeneration, owner == store.scope else { return }
                 let size = try staged.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-                guard duration.isFinite, duration > 0, Int64(size) == length else {
+                guard playable, duration.isFinite, duration > 0, Int64(size) == length else {
                     throw RuntimeFailure("INVALID_AUDIO","Could not verify the saved recording.")
                 }
                 // Keep changes made by the upload worker while the local audio was being verified.
@@ -1061,18 +1070,22 @@ import JwdVtrSDK
                         let identity = ownership.hardware + "\n" + string(entry["dir"]) + "\n" + string(entry["name"]) + "\n" + digest
                         draft["upload_client_id"] = "jwd-" + SHA256.hash(data:Data(identity.utf8)).map { String(format:"%02x",$0) }.joined()
                     }
-                    draft["validation"] = (crc32 ?? "").isEmpty ? "length + end marker (firmware supplied no CRC)" : "length + end marker + CRC32"
+                    draft["validation"] = "length + end marker + playable local copy"
                 }
                 draft["jwd_directory"] = string(entry["dir"])
                 draft["jwd_source_sha256"] = digest
                 try store.save(draft, owner:owner)
                 store.recordRecorderSync(deviceId,entry,id:stableId,owner:owner)
+                savedFileNames.insert(filename)
+                transferQueue.removeAll { string($0["name"]) == filename }
+                pendingFiles = pendingFiles.filter { $0.value.name != filename }
                 if previous == nil { saved(stableId) }
                 store.clearRecorderStart(deviceId,string(entry["name"]))
-                if let item = checkpoint, let root = checkpointRoot { item.remove(root); pendingFiles.removeValue(forKey:item.metadata(root).path) }
+                if let item = checkpoint, let root = checkpointRoot { item.remove(root) }
                 lastDraft = stableId; discardTransfer()
-                removeSavedFile(entry, owner:owner, audio:output, id:stableId, length:length)
-            } catch { if generation == transferGeneration { transferError(error.localizedDescription,fresh:true) } }
+                if previous == nil { removeSavedFile(entry, owner:owner, audio:output, id:stableId, length:length) }
+                else { nextTransfer() }
+            } catch { if generation == transferGeneration { transferError(error.localizedDescription,fresh:true,fileEnded:true) } }
         }
     }
     private func removeSavedFile(_ entry: JSONObject, owner: String, audio: URL, id: String, length: Int64) {
@@ -1109,10 +1122,15 @@ import JwdVtrSDK
         if !removed { cleanupFailed = true }
         nextTransfer()
     }
-    private func transferError(_ message: String, fresh: Bool = false) {
+    private func transferError(_ message: String, fresh: Bool = false, fileEnded: Bool = false) {
         if var item = checkpoint, let root = checkpointRoot, !ownership.running {
             do { try item.retry(root,fresh:fresh); remember(item,root) }
             catch { status = error.localizedDescription; syncFailed = true; discardTransfer(); phase = "idle"; busy = false; return }
+            if fileEnded {
+                // The card finished this read. A local save failure can release the queue on this link.
+                deferredUntil = min(deferredUntil ?? item.retryAfter,item.retryAfter)
+                discardTransfer(); nextTransfer(); return
+            }
             discardTransfer(); transferQueue.removeAll(); phase = "idle"; busy = false; syncFailed = false
             recoveryStage = item.failures >= 3 ? "waiting_retry" : "recovering"
             status = message
@@ -1132,12 +1150,15 @@ import JwdVtrSDK
         if deletingFile != nil { deletingFile = nil; cleanupBlocked = true; cleanupFailed = true }
         deadline?.cancel(); try? transferHandle?.close(); transferHandle = nil
         if checkpoint == nil, let transferFile { try? FileManager.default.removeItem(at:transferFile) }
-        checkpoint = nil; checkpointRoot = nil; wireCursor = 0; sawEnd = false; endCRC = nil
+        checkpoint = nil; checkpointRoot = nil; wireCursor = 0; sawEnd = false; inventoryCRC = nil
         transferFile = nil; receiving = false; transfer = nil; verifyingTransfer = false
     }
     func state() -> DeviceState {
         loadTasks()
         var rows = files
+        for index in rows.indices where savedFileNames.contains(string(rows[index]["name"])) {
+            rows[index]["sync_previously_saved"] = true
+        }
         for item in pendingFiles.values {
             let match: (JSONObject) -> Bool = { string($0["dir"]) == item.directory && string($0["name"]) == item.name && ($0["duration"] as? Int) == item.duration }
             var row = rows.first(where:match) ?? ["dir":item.directory,"name":item.name,"duration":item.duration]

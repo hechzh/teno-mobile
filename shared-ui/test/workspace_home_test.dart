@@ -224,6 +224,39 @@ void main() {
     },
   );
 
+  test('a filename match leaves only the newly saved copy in the batch', () {
+    final host = WorkspaceHost()..state = reviewState(connected: true);
+    final state = host.state;
+    state.device.identifier = 'test-card';
+    state.device.receiving = true;
+    final rows = [
+      for (final dir in ['A', 'B']) {'dir': dir, 'name': 'same'},
+    ];
+    state.device.filesJson = jsonEncode([
+      for (final row in rows) {...row, 'sync_task': true},
+    ]);
+    state.draftsJson = '[]';
+    final model = TenoModel(host: host)..changed(state);
+    addTearDown(model.dispose);
+    expect(model.recorderBatch.inFolder(''), hasLength(2));
+    state.device.receiving = false;
+    state.device.filesJson = jsonEncode([
+      for (final row in rows) {...row, 'sync_previously_saved': true},
+    ]);
+    state.draftsJson = jsonEncode([
+      {
+        'id': 'new-copy',
+        'source': 'jwd_ble',
+        'jwd_device': 'test-card',
+        'jwd_directory': 'A',
+        'jwd_file': 'same',
+      },
+    ]);
+    model.changed(state);
+    expect(model.recorderBatch.inFolder('').single.localId, 'new-copy');
+    expect(model.recorderBatch.currentFile, isNull);
+  });
+
   testWidgets('recorder batch hides only its verified copies while expanded', (
     tester,
   ) async {
