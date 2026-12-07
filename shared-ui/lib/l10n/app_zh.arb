@@ -1335,6 +1335,15 @@
     }
   },
   "haloSyncDone": "已同步",
+  "haloSkippedReadError": "已跳过 · 重试两次后录音卡仍报告读取错误",
+  "haloSkippedStopped": "已跳过 · 重试两次后录音卡仍停止传输",
+  "haloSyncWithSkips": "已保存 {saved} 条，已跳过 {skipped} 条",
+  "@haloSyncWithSkips": {
+    "placeholders": {
+      "saved": { "type": "int" },
+      "skipped": { "type": "int" }
+    }
+  },
   "haloSyncSequential": "逐条传输，本机校验并保存后清理原件。",
   "haloSyncPreviewSpeed": "{rate} KB/s（演示）",
   "@haloSyncPreviewSpeed": {

@@ -1453,6 +1453,15 @@
     }
   },
   "haloSyncDone": "Synced",
+  "haloSkippedReadError": "Skipped after two retries · Card read error",
+  "haloSkippedStopped": "Skipped after two retries · Card stopped sending",
+  "haloSyncWithSkips": "Saved {saved} · Skipped {skipped}",
+  "@haloSyncWithSkips": {
+    "placeholders": {
+      "saved": { "type": "int" },
+      "skipped": { "type": "int" }
+    }
+  },
   "haloSyncSequential": "Files sync in order. Each card original is cleared after it is verified and saved locally.",
   "haloSyncPreviewSpeed": "{rate} KB/s (demo)",
   "@haloSyncPreviewSpeed": {

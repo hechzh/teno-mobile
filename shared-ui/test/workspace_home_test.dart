@@ -156,6 +156,74 @@ void main() {
     }
   });
 
+  testWidgets(
+    'skipped card recordings show their reason and never count as saved',
+    (tester) async {
+      final host = WorkspaceHost()..state = reviewState(connected: true);
+      final state = host.state;
+      state.device.identifier = 'card';
+      state.device.receiving = true;
+      state.device.syncStage = 'receiving';
+      final skipped = {
+        'dir': 'REC',
+        'name': 'bad',
+        'sync_task': true,
+        'sync_skipped': true,
+        'sync_last_reply': 'MCU&U&ERR',
+      };
+      state.device.filesJson = jsonEncode([
+        skipped,
+        {'dir': 'REC', 'name': 'good', 'sync_task': true, 'sync_active': true},
+      ]);
+      state.draftsJson = '[]';
+      final model = TenoModel(host: host)
+        ..changed(state)
+        ..personalCore = true;
+      addTearDown(model.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: personalTheme(false),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PersonalHome(model),
+        ),
+      );
+      await tester.tap(find.text('0 of 2 saved'));
+      await tester.pump();
+      expect(model.recorderBatch.currentFile?.name, 'good');
+      expect(
+        find.text('Skipped after two retries · Card read error'),
+        findsOneWidget,
+      );
+      state.device.receiving = false;
+      state.device.syncStage = '';
+      state.device.filesJson = jsonEncode([skipped]);
+      state.draftsJson = jsonEncode([
+        {
+          'id': 'verified',
+          'source': 'jwd_ble',
+          'jwd_device': 'card',
+          'jwd_directory': 'REC',
+          'jwd_file': 'good',
+          'folder_id': '',
+        },
+      ]);
+      model.changed(state);
+      await tester.pump();
+      expect(find.text('Saved 1 · Skipped 1'), findsOneWidget);
+      expect(model.recorderBatch.currentFile, isNull);
+      final restored = TenoModel(host: host)..changed(state);
+      addTearDown(restored.dispose);
+      expect(restored.recorderBatch.inFolder('').single.skipped, isTrue);
+      expect(
+        restored.recorderBatch.progress(restored.recorderBatch.inFolder('')),
+        isNull,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('recorder batch hides only its verified copies while expanded', (
     tester,
   ) async {

@@ -13,7 +13,8 @@ import JwdVtrSDK
         "001120A2-2233-4455-6677-889912345678", "001120A3-2233-4455-6677-889912345678"].map(CBUUID.init(string:))
     private let store: NativeStore, api: SessionTransport
     private let saved: (String) -> Void
-    private let sdk = JWDClient.sharedInstance()
+    private let sdk: JWDClient
+    private let linkIsConnected: (CBPeripheral?) -> Bool
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
     private var discovered: [String: CBPeripheral] = [:]
@@ -41,6 +42,7 @@ import JwdVtrSDK
     private var ownershipAuthRejected = false
     private var ownershipEntries: [String] = []
     private var listingDirectory = ""
+    private var retryDirectory: String?
     private(set) var authorized = false, busy = false, receiving = false
     private(set) var identifier = "", name = "", battery = "Not received"
     private var firmwareVersion = ""
@@ -76,7 +78,7 @@ import JwdVtrSDK
         cacheOwner = owner; cacheDevice = identifier
         guard store.state().signedIn, !identifier.isEmpty, let root = try? store.directory() else { return }
         for task in RecorderSyncTask.pending(root,device:identifier) { pendingFiles[task.metadata(root).path] = task }
-        if !connected, !autoReconnectPaused, let first = pendingFiles.values.first {
+        if !connected, !autoReconnectPaused, let first = pendingFiles.values.first(where:{ !$0.skipped }) {
             recoveryStage = "waiting_device"; received = first.stored(root); expected = first.total
         }
     }
@@ -94,12 +96,14 @@ import JwdVtrSDK
             else if !connected { try? await command(.reconnectRemembered,id:"",name:"") }
         }
     }
-    var connected: Bool { peripheral?.state == .connected }
+    var connected: Bool { linkIsConnected(peripheral) }
     var active: Bool { ["starting","recording","paused","stopping","saving","interrupted"].contains(phase) }
     var elapsed: Int64 { accumulated + (recordStarted.map { Int64((ProcessInfo.processInfo.systemUptime - $0) * 1000) } ?? 0) }
     var localId: String { recordName.isEmpty ? lastDraft : "jwd:" + identifier + "|" + recordName }
-    init(store: NativeStore, api: SessionTransport, saved: @escaping (String) -> Void) {
-        self.store = store; self.api = api; self.saved = saved; super.init()
+    init(store: NativeStore, api: SessionTransport, sdk: JWDClient = .sharedInstance(),
+         linkIsConnected: @escaping (CBPeripheral?) -> Bool = { $0?.state == .connected }, saved: @escaping (String) -> Void) {
+        self.store = store; self.api = api; self.sdk = sdk; self.linkIsConnected = linkIsConnected
+        self.saved = saved; super.init()
         JWDClient.setDebugMode(false)
         sdk.holdBLEFileEndUntilAcknowledged()
         sdk.bleConnectDelegate = self; sdk.authDelegate = self; sdk.recordStateDelegate = self
@@ -149,7 +153,7 @@ import JwdVtrSDK
         let action: DeviceAction = (reconnectRemembered || silent) ? .connect : requestedAction
         if requestedAction == .sync, !busy, store.state().signedIn, let root = try? store.directory() {
             loadTasks()
-            for var pending in Array(pendingFiles.values) {
+            for var pending in Array(pendingFiles.values) where !pending.skipped {
                 pending.retryAfter = .distantPast
                 try pending.save(root); remember(pending,root)
             }
@@ -506,7 +510,7 @@ import JwdVtrSDK
         else if (ownership.running || ownership.requesting) && !ownershipAuthRejected { ownership.fail("Recorder disconnected. Continue the pending operation.") }
         else if disconnectReason.isEmpty, candidates[identifier]?["key_rejected"] as? Bool == true { status = "Device key was rejected. Use the original key; the recorder was not reset." }
         ownershipAuthRejected = false
-        if !autoReconnectPaused, !pendingFiles.isEmpty, !ownership.running {
+        if !autoReconnectPaused, pendingFiles.values.contains(where:{ !$0.skipped }), !ownership.running {
             recoveryStage = "waiting_device"; wakeRecovery(after:2)
         }
     }
@@ -773,7 +777,7 @@ import JwdVtrSDK
         status = "Reading recorder files"; send { self.sdk.getFileDirs() }; timeout("The recorder file list did not arrive.")
     }
     func onFileDirs(_ dirs: [String], total: Int32) {
-        guard authorized, ownershipListing || phase == "saving" else { return }
+        guard authorized, !receiving, retryDirectory == nil, ownershipListing || phase == "saving" else { return }
         guard dirs.count == Int(total), Set(dirs).count == dirs.count, dirs.allSatisfy({safeName($0)}) else { transferError("Folder list is incomplete. Refresh it."); return }
         directories = dirs; deadline?.cancel(); listNext()
     }
@@ -784,23 +788,36 @@ import JwdVtrSDK
         do {
             let root = try store.directory()
             transferQueue = []
+            var listed = Set<String>()
             for entry in files {
                 let task = try RecorderSyncTask.open(root,device:identifier,entry:entry,folder:syncFolder)
+                listed.insert(task.metadata(root).path)
                 if store.hasRecorderSync(identifier,entry,owner:store.scope) {
                     task.remove(root); pendingFiles.removeValue(forKey:task.metadata(root).path)
                 } else {
                     remember(task,root)
+                    if task.skipped { continue }
                     if task.retryAfter <= Date() { transferQueue.append(entry) }
                     else { deferredUntil = min(deferredUntil ?? task.retryAfter,task.retryAfter) }
                 }
             }
+            pendingFiles = pendingFiles.filter { !$0.value.skipped || listed.contains($0.key) }
             nextTransfer()
         } catch { transferError(error.localizedDescription) }
     }
     func onDirFiles(_ list: [JWDFileInfo], dir: String, total: Int32) {
-        guard authorized, ownershipListing || phase == "saving" else { return }
-        guard dir == listingDirectory, list.count == Int(total), Set(list.map{$0.fileName}).count == list.count, list.allSatisfy({safeName($0.fileName)}) else { transferError("File list is incomplete. Load it again."); return }
+        guard authorized, !receiving, ownershipListing || phase == "saving" else { return }
+        guard dir == (retryDirectory ?? listingDirectory), list.count == Int(total), Set(list.map{$0.fileName}).count == list.count, list.allSatisfy({safeName($0.fileName)}) else { transferError("File list is incomplete. Load it again."); return }
         deadline?.cancel()
+        if retryDirectory != nil {
+            retryDirectory = nil
+            let durations = Dictionary(uniqueKeysWithValues:list.map { ($0.fileName, $0.duration) })
+            transferQueue.removeAll { entry in
+                string(entry["dir"]) == dir && durations[string(entry["name"])] != (entry["duration"] as? Int)
+            }
+            nextTransfer()
+            return
+        }
         files.append(contentsOf:list.filter { safeName($0.fileName) }.map { ["dir":dir,"name":$0.fileName,"duration":$0.duration] })
         listNext()
     }
@@ -809,11 +826,16 @@ import JwdVtrSDK
         if transferQueue.isEmpty {
             if ownershipReading { ownershipReading = false; do { try ownership.inventory(ownershipEntries) } catch { ownership.fail(error.localizedDescription) }; return }
             busy = false; receiving = false; phase = "idle"; recordName = ""
-            if let nextDate = deferredUntil, let next = pendingFiles.values.min(by:{ $0.retryAfter < $1.retryAfter }) {
+            if let nextDate = deferredUntil, let next = pendingFiles.values.filter({ !$0.skipped }).min(by:{ $0.retryAfter < $1.retryAfter }) {
                 recoveryStage = "waiting_retry"; status = "Waiting to retry"
                 if let root = try? store.directory() { received = next.stored(root); expected = next.total }
                 wakeRecovery(after:nextDate.timeIntervalSinceNow)
-            } else { recoveryStage = ""; status = cleanupFailed ? cleanupFailureStatus : "Recordings saved on this phone" }
+            } else {
+                recoveryStage = ""
+                if cleanupFailed { status = cleanupFailureStatus }
+                else if pendingFiles.values.contains(where:{ $0.skipped }) { status = "Some recorder files were skipped" }
+                else { status = "Recordings saved on this phone" }
+            }
             return
         }
         transferGeneration += 1
@@ -908,6 +930,32 @@ import JwdVtrSDK
     }
     func onTransEvent(_ event: Int32, crc32: String?) {
         guard receiving, !verifyingTransfer else { return }
+        if (event == -1 || event == 2), !ownership.running, var item = checkpoint,
+           let root = checkpointRoot, let entry = transfer, transferOwner == store.scope {
+            let reply = event == -1 ? "MCU&U&ERR" : "MCU&SHUT"
+            do { try item.recordCardFailure(reply,at:root) }
+            catch {
+                discardTransfer(); transferQueue.removeAll(); phase = "idle"; busy = false
+                recoveryStage = ""; syncFailed = true; status = error.localizedDescription
+                return
+            }
+            remember(item,root)
+            discardTransfer()
+            recoveryStage = ""
+            if !item.skipped { transferQueue.insert(entry,at:0) }
+            guard let next = transferQueue.first else { nextTransfer(); return }
+            // Control and audio notifications have no attempt ID. Complete a fresh directory
+            // request on this link before accepting a new header or retrying a listed file.
+            let dir = string(next["dir"]), generation = transferGeneration
+            retryDirectory = dir
+            status = "Checking for recordings to sync"
+            send {
+                guard generation == self.transferGeneration, self.retryDirectory == dir else { return }
+                self.sdk.getDirFiles(dir)
+                self.timeout("The recorder file list did not arrive.")
+            }
+            return
+        }
         guard event == 1 else { transferError("Recorder stopped sending data"); return }
         if sawEnd {
             if let crc32, let endCRC, endCRC.caseInsensitiveCompare(crc32) != .orderedSame { transferError("Conflicting recorder checksums",fresh:true) }
@@ -1080,6 +1128,7 @@ import JwdVtrSDK
     }
     private func discardTransfer() {
         transferGeneration += 1
+        retryDirectory = nil
         if deletingFile != nil { deletingFile = nil; cleanupBlocked = true; cleanupFailed = true }
         deadline?.cancel(); try? transferHandle?.close(); transferHandle = nil
         if checkpoint == nil, let transferFile { try? FileManager.default.removeItem(at:transferFile) }
@@ -1090,12 +1139,18 @@ import JwdVtrSDK
         loadTasks()
         var rows = files
         for item in pendingFiles.values {
-            let match: (JSONObject) -> Bool = { string($0["dir"]) == item.directory && string($0["name"]) == item.name }
+            let match: (JSONObject) -> Bool = { string($0["dir"]) == item.directory && string($0["name"]) == item.name && ($0["duration"] as? Int) == item.duration }
             var row = rows.first(where:match) ?? ["dir":item.directory,"name":item.name,"duration":item.duration]
             row["folder_id"] = item.folder
             row["sync_waiting"] = item.retryAfter > Date()
             row["sync_task"] = true
-            row["sync_active"] = checkpoint?.name == item.name && checkpoint?.directory == item.directory
+            if let failure = item.cardFailure {
+                row["sync_attempt_failures"] = failure.attempts
+                row["sync_last_reply"] = failure.reply
+                row["sync_failure_at"] = failure.date.timeIntervalSince1970
+                row["sync_skipped"] = item.skipped
+            }
+            row["sync_active"] = checkpoint?.name == item.name && checkpoint?.directory == item.directory && checkpoint?.duration == item.duration
             if let index = rows.firstIndex(where:match) { rows[index] = row } else { rows.append(row) }
         }
         return DeviceState(connected:connected,authorized:authorized,scanning:central?.isScanning ?? false,busy:busy,receiving:receiving,

@@ -7,6 +7,8 @@ class RecorderBatchFile {
   String folder;
   String localId = '', recordingId = '';
   bool active = false, waiting = false;
+  String? skippedReply;
+  bool get skipped => skippedReply != null;
   int bytes = 0, received = 0, durationMs = 0;
   int? reportedBytesPerSecond;
   bool get saved => localId.isNotEmpty;
@@ -30,14 +32,15 @@ class RecorderSyncBatch {
   double? bytesPerSecond;
 
   double? progress(List<RecorderBatchFile> files) {
-    if (files.isEmpty || files.any((f) => f.bytes <= 0)) return null;
-    final total = files.fold<int>(0, (n, f) => n + f.bytes);
-    final received = files.fold<int>(
+    final included = files.where((f) => !f.skipped);
+    if (included.isEmpty || included.any((f) => f.bytes <= 0)) return null;
+    final total = included.fold<int>(0, (n, f) => n + f.bytes);
+    final received = included.fold<int>(
       0,
       (n, f) => n + (f.saved ? f.bytes : f.received.clamp(0, f.bytes)),
     );
     final value = received / total;
-    return files.every((f) => f.saved) ? 1 : value.clamp(0, .99).toDouble();
+    return included.every((f) => f.saved) ? 1 : value.clamp(0, .99).toDouble();
   }
 
   List<RecorderBatchFile> inFolder(String folder) =>
@@ -47,7 +50,7 @@ class RecorderSyncBatch {
     (file) => file.saved && file.folder == expandedFolder,
   );
   RecorderBatchFile? get currentFile {
-    final pending = _files.values.where((f) => !f.saved);
+    final pending = _files.values.where((f) => !f.saved && !f.skipped);
     return pending.where((f) => f.active).firstOrNull ?? pending.singleOrNull;
   }
 
@@ -70,9 +73,16 @@ class RecorderSyncBatch {
     final tasks = jsonRows(
       device.filesJson,
     ).where((r) => r['sync_task'] == true);
+    final skippedKeys = {
+      for (final row in tasks)
+        if (row['sync_skipped'] == true) (text(row['dir']), text(row['name'])),
+    };
+    _files.removeWhere(
+      (key, file) => file.skipped && !skippedKeys.contains(key),
+    );
     final running =
         transferring ||
-        tasks.isNotEmpty ||
+        tasks.any((r) => r['sync_skipped'] != true) ||
         const {
           'waiting_device',
           'waiting_retry',
@@ -81,7 +91,9 @@ class RecorderSyncBatch {
     if (running && !_running) {
       // A transient empty snapshot may separate a disconnect and its retry.
       final resumes = tasks.any(
-        (r) => _files[(text(r['dir']), text(r['name']))]?.saved == false,
+        (r) =>
+            r['sync_skipped'] != true &&
+            _files[(text(r['dir']), text(r['name']))]?.saved == false,
       );
       if (!resumes) {
         _files.clear();
@@ -120,6 +132,9 @@ class RecorderSyncBatch {
           : null;
       file.active = task['sync_active'] == true;
       file.waiting = task['sync_waiting'] == true;
+      file.skippedReply = task['sync_skipped'] == true
+          ? text(task['sync_last_reply'])
+          : null;
     }
 
     final active = _files.values.where((f) => f.active && !f.saved).firstOrNull;
@@ -157,6 +172,7 @@ class RecorderSyncBatch {
         final key = (text(draft['jwd_directory']), text(draft['jwd_file']));
         final file = _files[key];
         if (file == null ||
+            file.skipped ||
             (file.localId != id &&
                 (ownerChanged || _previousDrafts.contains(id))))
           continue;
@@ -172,7 +188,7 @@ class RecorderSyncBatch {
 
     if (!running &&
         text(device.syncStage).isEmpty &&
-        _files.values.any((f) => !f.saved)) {
+        _files.values.any((f) => !f.saved && !f.skipped)) {
       expandedFolder = null;
     }
   }

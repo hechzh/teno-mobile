@@ -53,7 +53,7 @@ targets:
       properties:
         CFBundleDisplayName: Teno
         CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "32"
+        CFBundleVersion: "33"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         NSPhotoLibraryUsageDescription: Import selected photos into your private Teno library.
@@ -84,7 +84,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.jwd.ZhiYan
         TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "32"
+        CURRENT_PROJECT_VERSION: "33"
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Teno/Simulator.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_OBJC_BRIDGING_HEADER: Teno/Teno-Bridging-Header.h
@@ -109,9 +109,11 @@ targets:
     sources: [Tests]
     dependencies:
       - target: Teno
+      - target: JwdVtrSDK
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jwd.ZhiYan.tests
+        SWIFT_OBJC_BRIDGING_HEADER: Tests/JwdCardFixture.h
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   Teno:

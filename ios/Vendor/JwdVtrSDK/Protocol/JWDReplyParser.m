@@ -403,6 +403,10 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
 
 #pragma mark - 文件管理指令解析
 
+- (BOOL)isUnrequestedBLEHeader {
+    return self.holdsBLEEnd && self.importingFile == 0 && !self.awaitingBLEFileHeader && !self.socketClient.isConnected;
+}
+
 - (void)parseFileCommand:(NSString *)resultInfo cmds:(NSArray<NSString *> *)cmds {
     if (!self.fileMgrDelegate) {
         [JWDSdkLogger e:TAG msg:@"fileMgrDelegate is nil"];
@@ -430,7 +434,8 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
         JWDFileInfo *info = [[JWDFileInfo alloc] initWithFileName:fileName duration:fileDur];
         [self.fileList addObject:info];
     } else if ([resultInfo isEqualToString:@"MCU&U&ERR"]) {
-        if (self.importingFile != 0) {
+        if (self.importingFile != 0 || self.awaitingBLEFileHeader) {
+            self.awaitingBLEFileHeader = NO;
             self.importingFile = 0;
             // 传输出错：必须一并复位 WiFi 终结状态机，否则残留的宽限计时器可能事后误回调事件 1
             [self resetWifiTransferStateKeepMode];
@@ -448,7 +453,8 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
         }
         [self handleTransferOff];
     } else if ([resultInfo isEqualToString:@"MCU&SHUT"]) {
-        if (self.importingFile != 0) {
+        if (self.importingFile != 0 || self.awaitingBLEFileHeader) {
+            self.awaitingBLEFileHeader = NO;
             // 传输中的人为中断：复位并回调事件 2（语义不变）
             self.importingFile = 0;
             // 同步清空终结状态与宽限计时器
@@ -461,6 +467,9 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
             [JWDSdkLogger d:TAG msg:@"空闲态收到 MCU&SHUT（清理指令应答），忽略，不派发事件 2"];
         }
     } else if ([resultInfo hasPrefix:@"MCU&C"]) {
+        if (self.holdsBLEEnd && (!self.currentResumeFile || [self isUnrequestedBLEHeader])) return;
+        self.awaitingBLEFileHeader = NO;
+        self.transferCrc32 = nil;
         self.importingFile = 1;
         long len = cmds.count > 2 ? [cmds[2] longLongValue] : 0;
         [self.fileMgrDelegate onResumeBreak:len fileName:self.currentResumeFile ?: @""];
@@ -680,6 +689,8 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
  *   而 WiFi 链路还有在途数据 → 文件被截断保存，迟到数据再触发一次完成回调。
  */
 - (void)beginTransferWithExpectedLen:(long)len {
+    if ([self isUnrequestedBLEHeader]) return;
+    self.awaitingBLEFileHeader = NO;
     // 1) 多文件连发保护：强制取消上一文件可能残留的宽限计时器，并复位全部终结状态
     [self cancelWifiGraceTimer];
     self.wifiOffReceived = NO;
@@ -1578,6 +1589,7 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
 #pragma mark - 生命周期
 
 - (void)reset {
+    self.awaitingBLEFileHeader = NO;
     [self closeWifiSession];
     // 2026-09-23：解码器不再启动，理论上无需 stop；保留调用作防御（stop 对未启动的解码器是安全空操作）
     [self.mp3Decoder stop];
@@ -1594,6 +1606,7 @@ static inline void JWDRunOnMainSerialized(dispatch_block_t block) {
 }
 
 - (void)releaseResources {
+    self.awaitingBLEFileHeader = NO;
     [self closeWifiSession];
     // 同上：防御性 stop（空操作）
     [self.mp3Decoder stop];

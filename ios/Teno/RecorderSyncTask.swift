@@ -13,6 +13,19 @@ struct RecorderSyncTask: Codable {
     var failures = 0
     var retryAfter = Date.distantPast
     var fullRead = false
+    struct CardFailure: Codable {
+        let attempts: Int
+        let reply: String
+        let date: Date
+    }
+    // Optional so checkpoints written by earlier builds remain readable.
+    private(set) var cardFailure: CardFailure?
+    var skipped: Bool { (cardFailure?.attempts ?? 0) >= 3 }
+
+    mutating func recordCardFailure(_ reply: String, at root: URL) throws {
+        cardFailure = CardFailure(attempts:(cardFailure?.attempts ?? 0) + 1,reply:reply,date:Date())
+        try save(root)
+    }
     private var key: String {
         let parts = [device, directory, name, String(duration)]
         return SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)).map { String(format:"%02x",$0) }.joined()

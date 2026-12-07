@@ -395,6 +395,7 @@ static const NSUInteger kJWDDeviceSNLength = 11;
 
 - (void)getDirFiles:(NSString *)dir {
     if (self.protocolClient) {
+        self.replyParser.currentDir = dir; // An empty directory has no MCU&F row to supply its name.
         [self.protocolClient getDirFiles:dir];
     } else {
         [JWDSdkLogger e:TAG msg:@"蓝牙未连接"];
@@ -403,7 +404,9 @@ static const NSUInteger kJWDDeviceSNLength = 11;
 
 - (void)importFile:(NSString *)dir fileName:(NSString *)fileName {
     if (self.protocolClient) {
+        self.replyParser.awaitingBLEFileHeader = self.replyParser.holdsBLEEnd && !self.replyParser.isWifiAccelerated;
         self.replyParser.currentDownloadFile = fileName;
+        self.replyParser.currentResumeFile = nil;
         self.replyParser.currentDir = dir;
         [self.protocolClient importFile:dir fileName:fileName];
     } else {
@@ -426,6 +429,7 @@ static const NSUInteger kJWDDeviceSNLength = 11;
 
 - (void)resumeFile:(NSString *)dir fileName:(NSString *)fileName breakTime:(long)breakTime {
     if (self.protocolClient) {
+        self.replyParser.awaitingBLEFileHeader = self.replyParser.holdsBLEEnd && !self.replyParser.isWifiAccelerated;
         self.replyParser.currentResumeFile = fileName;
         // 续传走的是同一条 MCU&U&len 起始流程：若不设置 currentDownloadFile，
         // 传输过程中透传给应用层的 fileName 会沿用上一次普通导入的文件名（历史缺陷），

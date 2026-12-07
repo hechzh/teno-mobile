@@ -4060,6 +4060,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get haloSyncDone => 'Synced';
 
   @override
+  String get haloSkippedReadError =>
+      'Skipped after two retries · Card read error';
+
+  @override
+  String get haloSkippedStopped =>
+      'Skipped after two retries · Card stopped sending';
+
+  @override
+  String haloSyncWithSkips(int saved, int skipped) {
+    return 'Saved $saved · Skipped $skipped';
+  }
+
+  @override
   String get haloSyncSequential =>
       'Files sync in order. Each card original is cleared after it is verified and saved locally.';
 

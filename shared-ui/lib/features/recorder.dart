@@ -159,6 +159,11 @@ class RecorderTransferStatus extends StatelessWidget {
   ) {
     final strings = context.strings;
     if (file.saved) return strings.haloSyncDone;
+    if (file.skipped) {
+      return file.skippedReply == 'MCU&SHUT'
+          ? strings.haloSkippedStopped
+          : strings.haloSkippedReadError;
+    }
     if (!device.connected || device.syncStage == 'waiting_device') {
       return strings.haloSyncWaitingRow;
     }
@@ -254,6 +259,7 @@ class RecorderTransferStatus extends StatelessWidget {
     final batch = model.recorderBatch;
     final files = batch.inFolder(folder);
     final saved = files.where((f) => f.saved).length;
+    final skipped = files.where((f) => f.skipped && !f.saved).length;
     final error = recorderTransferError(context, device);
     final recovering = const {
       'waiting_data',
@@ -264,7 +270,10 @@ class RecorderTransferStatus extends StatelessWidget {
     }.contains(stage);
     final working = model.syncingRecorder || recovering;
     final complete =
-        !working && error == null && files.isNotEmpty && saved == files.length;
+        !working &&
+        error == null &&
+        files.isNotEmpty &&
+        saved + skipped == files.length;
     final visible =
         (!batch.hasFiles || files.isNotEmpty) &&
         (working || error != null || complete);
@@ -288,7 +297,9 @@ class RecorderTransferStatus extends StatelessWidget {
     final headline =
         error ??
         (complete
-            ? strings.haloSyncedCount(saved)
+            ? (skipped > 0
+                  ? strings.haloSyncWithSkips(saved, skipped)
+                  : strings.haloSyncedCount(saved))
             : switch (stage) {
                 'waiting_data' => strings.haloWaitData,
                 'waiting_device' => strings.haloSyncDropped,
@@ -515,13 +526,15 @@ class RecorderTransferStatus extends StatelessWidget {
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 9),
-                                _track(
-                                  file.progress ?? 0,
-                                  3,
-                                  colors,
-                                  colors.outlineVariant,
-                                ),
+                                if (!file.skipped) ...[
+                                  const SizedBox(height: 9),
+                                  _track(
+                                    file.progress ?? 0,
+                                    3,
+                                    colors,
+                                    colors.outlineVariant,
+                                  ),
+                                ],
                               ],
                             ),
                           ),

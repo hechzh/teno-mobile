@@ -42,6 +42,7 @@ NS_ASSUME_NONNULL_BEGIN
 // 状态
 @property (nonatomic, assign, readonly) BOOL isAuth;
 @property (nonatomic, assign) BOOL holdsBLEEnd;
+@property (nonatomic, assign) BOOL awaitingBLEFileHeader;
 @property (nonatomic, assign) int importingFile; // 0=未导入, 1=BLE, 2=WiFi
 
 // 当前操作相关

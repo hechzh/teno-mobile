@@ -3762,6 +3762,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get haloSyncDone => '已同步';
 
   @override
+  String get haloSkippedReadError => '已跳过 · 重试两次后录音卡仍报告读取错误';
+
+  @override
+  String get haloSkippedStopped => '已跳过 · 重试两次后录音卡仍停止传输';
+
+  @override
+  String haloSyncWithSkips(int saved, int skipped) {
+    return '已保存 $saved 条，已跳过 $skipped 条';
+  }
+
+  @override
   String get haloSyncSequential => '逐条传输，本机校验并保存后清理原件。';
 
   @override

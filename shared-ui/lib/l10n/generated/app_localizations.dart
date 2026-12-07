@@ -7448,6 +7448,24 @@ abstract class AppLocalizations {
   /// **'Synced'**
   String get haloSyncDone;
 
+  /// No description provided for @haloSkippedReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped after two retries · Card read error'**
+  String get haloSkippedReadError;
+
+  /// No description provided for @haloSkippedStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped after two retries · Card stopped sending'**
+  String get haloSkippedStopped;
+
+  /// No description provided for @haloSyncWithSkips.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved {saved} · Skipped {skipped}'**
+  String haloSyncWithSkips(int saved, int skipped);
+
   /// No description provided for @haloSyncSequential.
   ///
   /// In en, this message translates to:
