@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import '../core/model.dart';
 import '../ui/widgets.dart';
 import '../ui/personal_widgets.dart';
+import '../ui/prototype_icon.dart';
 import 'personal_actions.dart';
 import 'routes/personal_ask.dart';
 import 'generation_options.dart';
 import 'template_examples.dart';
+import 'recording_sheet.dart';
+import 'note_inline_operations.dart';
 import 'routes/personal_mcp.dart';
 
 class PersonalNotePage extends StatefulWidget {
@@ -353,10 +356,15 @@ class PersonalNoteEditor extends StatefulWidget {
     this.note,
     this.folderId,
     this.initialBody,
+    this.recordingId,
+    this.isCurrent,
+    this.sheet = false,
   });
+  final bool sheet;
   final TenoModel model;
   final Json? note;
-  final String? folderId, initialBody;
+  final String? folderId, initialBody, recordingId;
+  final bool Function()? isCurrent;
   @override
   State<PersonalNoteEditor> createState() => _PersonalNoteEditorState();
 }
@@ -367,56 +375,122 @@ class _PersonalNoteEditorState extends State<PersonalNoteEditor> {
     text: widget.initialBody ?? editableNoteText(object(widget.note?['data'])),
   );
   bool busy = false;
+  late final String? owner = widget.model.runtime?.session.scope;
+
+  bool get current =>
+      mounted &&
+      widget.model.runtime?.session.scope == owner &&
+      (widget.isCurrent?.call() ?? true);
+
+  Future<void> save() => perform(context, () async {
+    if (busy || !current) return;
+    setState(() => busy = true);
+    try {
+      final value = body.text;
+      final note = widget.note;
+      final recordingId = widget.recordingId;
+      final Json saved;
+      if (recordingId != null && note == null) {
+        final firstLine = value.trim().split(RegExp(r'[\r\n]')).first.trim();
+        saved = await createRecordingTextNote(
+          widget.model,
+          recordingId: recordingId,
+          title: String.fromCharCodes(firstLine.runes.take(120)),
+          body: value,
+          folderId: widget.folderId,
+        );
+      } else {
+        saved = await widget.model.api(
+          note == null ? 'POST' : 'PATCH',
+          '/api/v1/notes${note == null ? '' : '/${note['id']}'}',
+          {
+            'title': title.text.trim().isEmpty
+                ? ui(context, 'Untitled note')
+                : title.text.trim(),
+            'body': value,
+            if (object(note?['data'])['schema_version'] == 'personal-notes-v2')
+              'body_scope': 'complete',
+            if (widget.folderId != null) 'folder_id': widget.folderId,
+            if (note != null) 'revision': note['revision'],
+          },
+        );
+      }
+      if (mounted && current) Navigator.pop(context, saved);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  });
+
   @override
-  Widget build(BuildContext context) => CoreFrame(
-    title: widget.note == null ? 'New note' : 'Edit note',
-    bottom: FilledButton(
-      onPressed: busy
-          ? null
-          : () => perform(context, () async {
-              setState(() => busy = true);
-              try {
-                final note = await widget.model.api(
-                  widget.note == null ? 'POST' : 'PATCH',
-                  '/api/v1/notes${widget.note == null ? '' : '/${widget.note!['id']}'}',
-                  {
-                    'title': title.text.trim().isEmpty
-                        ? 'Untitled note'
-                        : title.text.trim(),
-                    'body': body.text,
-                    if (object(widget.note?['data'])['schema_version'] ==
-                        'personal-notes-v2')
-                      'body_scope': 'complete',
-                    if (widget.folderId != null) 'folder_id': widget.folderId,
-                    if (widget.note != null)
-                      'revision': widget.note!['revision'],
-                  },
-                );
-                if (context.mounted) Navigator.pop(context, note);
-              } finally {
-                if (mounted) setState(() => busy = false);
-              }
-            }),
-      child: UiText(busy ? 'Saving…' : 'Save'),
-    ),
-    child: ListView(
-      padding: const EdgeInsets.all(21),
-      children: [
-        TextField(
-          controller: title,
-          decoration: const InputDecoration(hint: UiText('Title')),
-          style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 18),
-        TextField(
-          controller: body,
-          minLines: 15,
-          maxLines: null,
-          decoration: const InputDecoration(hint: UiText('Write your note…')),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    if (widget.recordingId != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 12),
+          const UiText('Note body', style: TextStyle(fontSize: 14)),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 180,
+            child: TextField(
+              controller: body,
+              key: const ValueKey('recording-note-body'),
+              expands: true,
+              maxLines: null,
+              textAlignVertical: TextAlignVertical.top,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hint: UiText('Write your note…'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              RecordingSheetSecondary(
+                'Cancel',
+                onPressed: busy ? null : () => Navigator.pop(context),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: busy || body.text.trim().isEmpty ? null : save,
+                  child: UiText(busy ? 'Saving…' : 'Save'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+    return CoreFrame(
+      sheet: widget.sheet,
+      title: widget.note == null ? 'New note' : 'Edit note',
+      bottom: FilledButton(
+        onPressed: busy ? null : save,
+        child: UiText(busy ? 'Saving…' : 'Save'),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(21),
+        children: [
+          TextField(
+            controller: title,
+            decoration: const InputDecoration(hint: UiText('Title')),
+            style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 18),
+          TextField(
+            controller: body,
+            minLines: widget.sheet ? 5 : 15,
+            maxLines: null,
+            decoration: const InputDecoration(hint: UiText('Write your note…')),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     title.dispose();
@@ -456,12 +530,14 @@ class PersonalTemplatePicker extends StatefulWidget {
     this.initial,
     this.actionLabel = 'Use this template',
     this.onOutputLanguage,
+    this.onStyleSelected,
   });
   final TenoModel model;
   final bool allowTranscript;
   final String? initial;
   final String actionLabel;
   final ValueChanged<String?>? onOutputLanguage;
+  final void Function(String id, String name)? onStyleSelected;
   @override
   State<PersonalTemplatePicker> createState() => _PersonalTemplatePickerState();
 }
@@ -471,12 +547,21 @@ class _PersonalTemplatePickerState extends State<PersonalTemplatePicker> {
   String error = '', query = '';
   bool loading = true, searching = false;
   String? selected, outputLanguage;
+  final _styleSearch = TextEditingController();
+  bool get recordingStyle => widget.onStyleSelected != null;
+  late final String? owner = widget.model.runtime?.session.scope;
 
   @override
   void initState() {
     super.initState();
     selected = widget.initial;
     load();
+  }
+
+  @override
+  void dispose() {
+    _styleSearch.dispose();
+    super.dispose();
   }
 
   List<String> get recentIds =>
@@ -487,10 +572,15 @@ class _PersonalTemplatePickerState extends State<PersonalTemplatePicker> {
   Future<void> load() async {
     try {
       final data = await widget.model.list('/api/v1/personal/templates');
-      if (!mounted) return;
+      if (!mounted || widget.model.runtime?.session.scope != owner) return;
       setState(() {
         templates = data;
         error = '';
+        if (recordingStyle) {
+          final exists = data.any((item) => item['id'] == selected);
+          if (!exists) selected = '@default';
+          return;
+        }
         if (selected == null || selected == '@default') {
           selected = widget.model.defaultNoteTemplate;
         }
@@ -536,7 +626,14 @@ class _PersonalTemplatePickerState extends State<PersonalTemplatePicker> {
 
   Future<void> apply() async {
     final id = selected;
-    if (id == null || id.isEmpty) return;
+    if (id == null ||
+        id.isEmpty ||
+        widget.model.runtime?.session.scope != owner)
+      return;
+    if (recordingStyle) {
+      Navigator.pop(context, id);
+      return;
+    }
     final next = [
       id,
       ...recentIds.where((value) => value != id),
@@ -688,20 +785,24 @@ class _PersonalTemplatePickerState extends State<PersonalTemplatePicker> {
 
   @override
   Widget build(BuildContext context) {
+    if (recordingStyle) return _recordingStyles();
+    final styleSheet = widget.actionLabel == 'Apply template';
     final filtered = query.isNotEmpty;
     final recentItems = recent;
     final favoriteItems = favorites;
     return CoreFrame(
-      title: 'Select a template',
+      sheet: styleSheet,
+      title: styleSheet ? 'Choose summary style' : 'Select a template',
       actions: [
-        CoreAction(
-          Icons.search,
-          'Search',
-          () => setState(() {
-            searching = !searching;
-            if (!searching) query = '';
-          }),
-        ),
+        if (!styleSheet)
+          CoreAction(
+            Icons.search,
+            'Search',
+            () => setState(() {
+              searching = !searching;
+              if (!searching) query = '';
+            }),
+          ),
       ],
       bottom: SafeArea(
         top: false,
@@ -729,7 +830,7 @@ class _PersonalTemplatePickerState extends State<PersonalTemplatePicker> {
                 widget.onOutputLanguage!(value);
               },
             ),
-          if (searching)
+          if (searching || styleSheet)
             Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 8),
               child: TextField(
@@ -752,7 +853,21 @@ class _PersonalTemplatePickerState extends State<PersonalTemplatePicker> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.pop(context, '__transcript__'),
             ),
-          if (!loading && filtered)
+          if (!loading && styleSheet) ...[
+            for (final item in all)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  item['id'] == selected
+                      ? Icons.check_circle_outline
+                      : Icons.radio_button_unchecked,
+                  size: 19,
+                ),
+                title: Text(templateDisplayText(context, item, 'title')),
+                onTap: () => setState(() => selected = text(item['id'])),
+              ),
+            const Divider(height: 1),
+          ] else if (!loading && filtered)
             vertical('All templates', all)
           else if (!loading) ...[
             if (recentItems.isNotEmpty)
@@ -760,6 +875,25 @@ class _PersonalTemplatePickerState extends State<PersonalTemplatePicker> {
             if (favoriteItems.isNotEmpty) shelf('Favorites', favoriteItems),
             vertical('All templates', all),
           ],
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.edit_note_outlined),
+            title: const UiText('My templates'),
+            trailing: const Icon(Icons.chevron_right, size: 18),
+            onTap: () async {
+              await push(
+                context,
+                CoreFrame(
+                  title: 'My templates',
+                  child: PersonalTemplates(
+                    widget.model,
+                    collection: 'My templates',
+                  ),
+                ),
+              );
+              if (mounted) await load();
+            },
+          ),
           if (!loading && all.isEmpty && error.isEmpty)
             const EmptyState(
               'No templates here',
@@ -767,6 +901,112 @@ class _PersonalTemplatePickerState extends State<PersonalTemplatePicker> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _recordingStyles() {
+    final options = <(String, String)>[
+      ('@default', ui(context, 'Auto')),
+      for (final id in ['teno:brief', 'teno:meeting'])
+        if (templates.any((item) => item['id'] == id))
+          (
+            id,
+            ui(
+              context,
+              id == 'teno:brief' ? 'Concise points' : 'Meeting notes',
+            ),
+          ),
+      for (final item in templates)
+        if (!['teno:brief', 'teno:meeting'].contains(item['id']) &&
+            (query.isNotEmpty ||
+                item['id'] == selected ||
+                item['recommended'] != true))
+          (text(item['id']), templateDisplayText(context, item, 'title')),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const RecordingSheetHint('Choose how to organize this summary.'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _styleSearch,
+          decoration: InputDecoration(
+            hint: const UiText('Search styles'),
+            suffixIcon: _styleSearch.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: ui(context, 'Clear search'),
+                    icon: const PrototypeIcon('x', size: 16),
+                    onPressed: () => setState(() {
+                      _styleSearch.clear();
+                      query = '';
+                    }),
+                  ),
+          ),
+          onChanged: (value) =>
+              setState(() => query = value.trim().toLowerCase()),
+        ),
+        const SizedBox(height: 8),
+        if (loading) const LinearProgressIndicator(minHeight: 2),
+        if (error.isNotEmpty) ErrorNotice(error, retry: load),
+        for (final (id, name) in options)
+          if (name.toLowerCase().contains(query)) ...[
+            ListTile(
+              dense: true,
+              minTileHeight: 55,
+              minLeadingWidth: 16,
+              horizontalTitleGap: 12,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              leading: PrototypeIcon(
+                selected == id ? 'circle-check' : 'circle',
+                size: 18,
+              ),
+              title: Text(name, style: const TextStyle(fontSize: 15)),
+              onTap: () {
+                setState(() => selected = id);
+                widget.onStyleSelected!(id, name);
+              },
+            ),
+            const Divider(height: 1),
+          ],
+        const SizedBox(height: 22),
+        const UiText(
+          'Custom templates',
+          style: TextStyle(
+            fontSize: 16,
+            height: 1.55,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+            ),
+            icon: const PrototypeIcon('plus', size: 16),
+            label: const UiText('Create template'),
+            onPressed: () => Navigator.pop(context, '__create_template__'),
+          ),
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          key: const ValueKey('regenerate-recording-note'),
+          onPressed: loading || error.isNotEmpty ? null : apply,
+          child: const UiText('Regenerate summary'),
+        ),
+        const SizedBox(height: 8),
+        UiText(
+          'Your previous version stays in Version history.',
+          style: TextStyle(
+            fontSize: 11,
+            height: 1.65,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

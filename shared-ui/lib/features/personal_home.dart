@@ -1,4 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+import 'package:intl/intl.dart';
+import '../ui/prototype_icon.dart';
+import '../ui/processing_progress.dart';
 
 import 'package:flutter/material.dart';
 
@@ -16,6 +21,8 @@ import 'routes/personal_ask.dart';
 import 'routes/personal_settings.dart';
 import 'routes/personal_recording.dart';
 import 'routes/personal_mcp.dart';
+
+part 'recording_library_home.dart';
 
 class PersonalHome extends StatefulWidget {
   const PersonalHome(this.model, {super.key, this.initialSection = 'Home'});
@@ -38,7 +45,15 @@ class _PersonalHomeState extends State<PersonalHome> {
   int? selectedCount;
   int commandSequence = 0, loadSequence = 0;
   final libraryCommands = ValueNotifier<String>('');
+  String _recentPath = '';
+  int _recentOffset = 0;
+  int? _pagingSequence;
+  bool _moreRecent = false;
+  final homeSearch = TextEditingController();
+  final homeSearchFocus = FocusNode();
   final visited = <String>{'Home'};
+  final recorderScroll = ScrollController();
+  bool deviceMenuOpen = false;
   bool wasOnline = true;
   int recorderHomeRequest = 0;
   String? lastDraftsJson;
@@ -62,6 +77,7 @@ class _PersonalHomeState extends State<PersonalHome> {
     lastDraftsJson = widget.model.runtime?.draftsJson;
     uploadedDrafts = uploadReceipts();
     widget.model.addListener(runtimeChanged);
+    homeSearch.addListener(_searchRecent);
     unawaited(load());
     timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (section == 'Home') unawaited(load(silent: true));
@@ -74,6 +90,8 @@ class _PersonalHomeState extends State<PersonalHome> {
     setState(() {});
     if (recorderHomeRequest != widget.model.recorderHomeRequest) {
       recorderHomeRequest = widget.model.recorderHomeRequest;
+      deviceMenuOpen = false;
+      if (recorderScroll.hasClients) recorderScroll.jumpTo(0);
       if (section != 'Home') navigate('Home');
     }
     route();
@@ -124,6 +142,8 @@ class _PersonalHomeState extends State<PersonalHome> {
             PersonalRecordingPage(widget.model, value.substring(10)),
           ),
         );
+      } else if (value == 'halo:pair' && widget.model.simulatesRecorder) {
+        unawaited(push(context, DevicePage(widget.model, beginPairing: true)));
       } else if (value.startsWith('imports:')) {
         unawaited(showPersonalImport(context, widget.model, pending: true));
       } else if (!widget.model.webExperience && value.startsWith('capture:')) {
@@ -140,6 +160,10 @@ class _PersonalHomeState extends State<PersonalHome> {
 
   Future<void> load({bool silent = false}) async {
     final model = widget.model;
+    if (model.simulatesRecorder) {
+      if (loading && mounted) setState(() => loading = false);
+      return;
+    }
     final stamp = ++loadSequence, scope = model.runtime?.session.scope;
     bool current() =>
         mounted &&
@@ -176,15 +200,13 @@ class _PersonalHomeState extends State<PersonalHome> {
       final scoped = supported
           ? '&workspace_id=' + Uri.encodeQueryComponent(id)
           : '';
+      final recentPath =
+          '/api/v1/library/items?sort=$sort&limit=100&include_stats=' +
+          (model.capabilities['library_stats'] == 1).toString() +
+          (supported ? '&type=recent_files' : '') +
+          scoped;
       final values = await Future.wait([
-        model.list(
-          '/api/v1/library/items?sort=' +
-              sort +
-              '&limit=100&include_stats=' +
-              (model.capabilities['library_stats'] == 1).toString() +
-              (supported ? '&type=recent_files' : '') +
-              scoped,
-        ),
+        model.list(recentPath),
         model.list(
           '/api/v1/library/items?type=folder&sort=name&ascending=true'
                   '&limit=100&include_stats=true&folder_id=' +
@@ -195,11 +217,33 @@ class _PersonalHomeState extends State<PersonalHome> {
       if (!current() || id != model.workspaceId) return;
       setState(() {
         spaces = available;
-        items = values[0];
+        final first = values[0];
+        final keep =
+            widget.model.webExperience &&
+            silent &&
+            recentPath == _recentPath &&
+            _recentOffset > 100 &&
+            first.length == 100;
+        final seen = {for (final item in first) (item['type'], item['id'])};
+        items = keep
+            ? [
+                ...first,
+                ...items
+                    .skip(100)
+                    .where((i) => !seen.contains((i['type'], i['id']))),
+              ]
+            : first;
+        _recentPath = recentPath;
+        if (!keep) {
+          _recentOffset = first.length;
+          _moreRecent = first.length == 100;
+        }
+        _pagingSequence = null;
         workspaceFolders = values[1];
         error = '';
         loading = false;
       });
+      _searchRecent();
     } catch (e) {
       if (current()) {
         setState(() {
@@ -209,6 +253,49 @@ class _PersonalHomeState extends State<PersonalHome> {
           loading = false;
         });
       }
+    }
+  }
+
+  void _searchRecent() {
+    if (homeSearch.text.trim().isNotEmpty) unawaited(_fetchMoreRecent());
+  }
+
+  Future<void> _fetchMoreRecent() async {
+    final model = widget.model,
+        stamp = loadSequence,
+        scope = model.runtime?.session.scope;
+    if (!model.webExperience ||
+        model.simulatesRecorder ||
+        !_moreRecent ||
+        loading ||
+        _pagingSequence == stamp ||
+        model.runtime?.networkAvailable == false)
+      return;
+    final path = _recentPath;
+    _pagingSequence = stamp;
+    bool current() =>
+        mounted &&
+        stamp == loadSequence &&
+        path == _recentPath &&
+        scope == model.runtime?.session.scope;
+    try {
+      do {
+        final page = await model.list('$path&offset=$_recentOffset');
+        if (!current()) return;
+        setState(() {
+          final seen = {for (final item in items) (item['type'], item['id'])};
+          final fresh = page
+              .where((i) => seen.add((i['type'], i['id'])))
+              .toList();
+          items = [...items, ...fresh];
+          _recentOffset += page.length;
+          _moreRecent = page.length == 100 && fresh.isNotEmpty;
+        });
+      } while (_moreRecent && homeSearch.text.trim().isNotEmpty);
+    } catch (e) {
+      if (current()) setState(() => error = TenoModel.friendly(e));
+    } finally {
+      if (current()) _pagingSequence = null;
     }
   }
 
@@ -229,6 +316,7 @@ class _PersonalHomeState extends State<PersonalHome> {
     }
     if (!await widget.model.selectWorkspace(id) || !mounted) return;
     setState(() {
+      homeSearch.clear();
       items = [];
       workspaceFolders = [];
       selectedCount = null;
@@ -246,9 +334,19 @@ class _PersonalHomeState extends State<PersonalHome> {
         ? ui(context, 'Personal workspace')
         : title;
     return PopupMenuButton<String>(
-      enabled: workspacesSupported,
+      enabled: workspacesSupported || widget.model.webExperience,
       tooltip: ui(context, 'Switch workspace'),
-      onSelected: (value) => perform(context, () => chooseWorkspace(value)),
+      onSelected: (value) {
+        if (value == '@library') {
+          navigate('Library');
+          return;
+        }
+        if (value == '@search') {
+          unawaited(search());
+          return;
+        }
+        perform(context, () => chooseWorkspace(value));
+      },
       itemBuilder: (_) => [
         for (final space in spaces)
           CheckedPopupMenuItem(
@@ -258,8 +356,16 @@ class _PersonalHomeState extends State<PersonalHome> {
                 ? const UiText('Personal workspace')
                 : Text(text(space['title'])),
           ),
-        const PopupMenuDivider(),
-        const PopupMenuItem(value: '__add__', child: UiText('New workspace')),
+        if (widget.model.webExperience) ...[
+          const PopupMenuItem(value: '@library', child: UiText('Library')),
+          const PopupMenuItem(
+            value: '@search',
+            child: UiText('Search all files'),
+          ),
+        ],
+        if (workspacesSupported) const PopupMenuDivider(),
+        if (workspacesSupported)
+          const PopupMenuItem(value: '__add__', child: UiText('New workspace')),
       ],
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -269,10 +375,18 @@ class _PersonalHomeState extends State<PersonalHome> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontSize: widget.model.webExperience ? 24 : 22,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          if (workspacesSupported)
+          if (widget.model.webExperience)
+            const Text(
+              '⌄',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+            )
+          else if (workspacesSupported)
             const Icon(Icons.keyboard_arrow_down, size: 18),
         ],
       ),
@@ -405,10 +519,271 @@ class _PersonalHomeState extends State<PersonalHome> {
     ),
   );
 
+  Widget recorderEntry() {
+    final model = widget.model;
+    final device = model.runtime!.device;
+    final known =
+        device.authorized || text(device.rememberedIdentifier).isNotEmpty;
+    final label = ui(
+      context,
+      model.webExperience && !model.simulatesRecorder
+          ? 'Halo'
+          : known
+          ? 'My recorder'
+          : 'Add recorder',
+    );
+    final match = RegExp(r'^(\d{1,3})%').firstMatch(device.battery);
+    final battery =
+        device.authorized && match != null && int.parse(match[1]!) <= 100
+        ? '${match[1]}%'
+        : '';
+    void open() => push(context, DevicePage(model));
+    if (model.webExperience && !model.simulatesRecorder) {
+      return IconButton(
+        tooltip: label,
+        onPressed: open,
+        icon: const PrototypeIcon('radio-receiver'),
+      );
+    }
+    if (model.simulatesRecorder) {
+      final colors = recorderSyncColors(context);
+      final charge = device.connected
+          ? (battery.isNotEmpty ? battery : 'Halo')
+          : ui(context, 'Not connected');
+      return Semantics(
+        expanded: deviceMenuOpen,
+        button: true,
+        label: '$label · $charge',
+        child: Material(
+          color: colors.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: colors.outlineVariant),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => setState(() => deviceMenuOpen = !deviceMenuOpen),
+            child: ExcludeSemantics(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PrototypeIcon('disc-3', size: 16, color: colors.onSurface),
+                    const SizedBox(width: 7),
+                    Text(
+                      charge,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.6,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    PrototypeIcon(
+                      'chevron-down',
+                      size: 16,
+                      color: colors.onSurface,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: [label, if (battery.isNotEmpty) battery].join(', '),
+        onTap: open,
+        excludeSemantics: true,
+        child: ActionChip(
+          avatar: Icon(
+            model.capturing &&
+                    model.runtime!.capture.source == 'device' &&
+                    !model.syncingRecorder
+                ? Icons.graphic_eq
+                : Icons.speaker_phone_outlined,
+            size: 18,
+          ),
+          label: Text(
+            battery.isNotEmpty
+                ? battery
+                : model.simulatesRecorder
+                ? 'Halo'
+                : '',
+          ),
+          onPressed: open,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final wide =
         widget.model.webExperience && MediaQuery.sizeOf(context).width >= 1000;
+    if (widget.model.simulatesRecorder) {
+      final model = widget.model;
+      final device = model.runtime!.device;
+      final known =
+          device.authorized || text(device.rememberedIdentifier).isNotEmpty;
+      final colors = recorderSyncColors(context);
+      void openDevice({bool add = false}) {
+        setState(() => deviceMenuOpen = false);
+        unawaited(push(context, DevicePage(model, chooseDevice: add)));
+      }
+
+      Widget menuRow(Widget label, VoidCallback onTap) => InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: label,
+          ),
+        ),
+      );
+      return Scaffold(
+        body: SafeArea(
+          child: ListView(
+            controller: recorderScroll,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            children: [
+              RecorderPreviewFrame(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 22, 24, 30),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(child: recorderEntry()),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Teno',
+                            style: TextStyle(
+                              fontSize: 15,
+                              height: 1.6,
+                              letterSpacing: 1,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (deviceMenuOpen) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: colors.outlineVariant),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (known)
+                                menuRow(
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Halo',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          color: colors.onSurface,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      PrototypeIcon(
+                                        'chevron-right',
+                                        size: 13,
+                                        color: colors.onSurface,
+                                      ),
+                                    ],
+                                  ),
+                                  () => openDevice(),
+                                ),
+                              menuRow(
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    PrototypeIcon(
+                                      'plus',
+                                      size: 13,
+                                      color: colors.onSurface,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        context.strings.haloAddDevice,
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          color: colors.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                () => openDevice(add: true),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      const SizedBox(height: 28),
+                      UiText(
+                        'Personal recordings',
+                        style: TextStyle(
+                          fontSize: 30,
+                          height: 1.4,
+                          fontWeight: FontWeight.w500,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 26),
+                      if (!known && !model.recorderBatch.hasFiles)
+                        menuRow(
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  ui(context, 'Connect your Halo'),
+                                  style: TextStyle(color: colors.primary),
+                                ),
+                              ),
+                              PrototypeIcon(
+                                'chevron-right',
+                                color: colors.primary,
+                              ),
+                            ],
+                          ),
+                          () => openDevice(add: true),
+                        ),
+                      RecorderTransferStatus(model, showRecordings: true),
+                    ],
+                  ),
+                ),
+              ),
+              RecorderSyncLab(model),
+            ],
+          ),
+        ),
+      );
+    }
     final sections = ['Home', 'Library', 'Ask Teno', 'Tools', 'Settings'];
     final content = Scaffold(
       appBar: section == 'Ask Teno'
@@ -416,7 +791,12 @@ class _PersonalHomeState extends State<PersonalHome> {
           : AppBar(
               automaticallyImplyLeading: false,
               centerTitle: false,
-              toolbarHeight: section == 'Home' ? 74 : 60,
+              toolbarHeight: section == 'Home'
+                  ? (widget.model.webExperience ? 78 : 74)
+                  : 60,
+              titleSpacing: section == 'Home' && widget.model.webExperience
+                  ? 20
+                  : null,
               title: section == 'Home'
                   ? workspacePicker()
                   : selectedCount == null
@@ -424,50 +804,7 @@ class _PersonalHomeState extends State<PersonalHome> {
                   : Text(context.strings.selectedCount(selectedCount!)),
               actions: [
                 if (section == 'Home') ...[
-                  Tooltip(
-                    message: ui(
-                      context,
-                      widget.model.webExperience &&
-                              !widget.model.simulatesRecorder
-                          ? 'Note Halo'
-                          : widget.model.runtime!.device.authorized ||
-                                text(
-                                  widget
-                                      .model
-                                      .runtime!
-                                      .device
-                                      .rememberedIdentifier,
-                                ).isNotEmpty
-                          ? 'My recorder'
-                          : 'Add recorder',
-                    ),
-                    child: ActionChip(
-                      avatar: Icon(
-                        widget.model.capturing &&
-                                widget.model.runtime!.capture.source ==
-                                    'device' &&
-                                !widget.model.syncingRecorder
-                            ? Icons.graphic_eq
-                            : Icons.speaker_phone_outlined,
-                        size: 18,
-                      ),
-                      label: Text(
-                        widget.model.runtime!.device.authorized &&
-                                RegExp(
-                                  r'^\d+%',
-                                ).hasMatch(widget.model.runtime!.device.battery)
-                            ? widget.model.runtime!.device.battery
-                                      .split('%')
-                                      .first +
-                                  '%'
-                            : widget.model.simulatesRecorder
-                            ? 'JWD'
-                            : '',
-                      ),
-                      onPressed: () => push(context, DevicePage(widget.model)),
-                    ),
-                  ),
-                  CoreAction(Icons.search, 'Search', search),
+                  recorderEntry(),
                   if (!widget.model.webExperience ||
                       widget.model.simulatesRecorder)
                     CoreAction(Icons.mic_none, 'Start recording', record),
@@ -528,6 +865,8 @@ class _PersonalHomeState extends State<PersonalHome> {
       ),
       bottomNavigationBar: wide
           ? null
+          : widget.model.webExperience
+          ? recordingNavigation()
           : NavigationBar(
               selectedIndex: section == 'Ask Teno'
                   ? 1
@@ -575,6 +914,7 @@ class _PersonalHomeState extends State<PersonalHome> {
     final model = widget.model;
     final offlineRecorder =
         model.runtime?.networkAvailable == false &&
+        draft['simulated'] != true &&
         draft['source'] == 'jwd_ble';
     return CoreTile(
       {
@@ -597,18 +937,39 @@ class _PersonalHomeState extends State<PersonalHome> {
     );
   }
 
+  String _day(Json item) {
+    final date = DateTime.tryParse(
+      text(item['recorded_at'] ?? item['created_at']),
+    )?.toLocal();
+    return date == null
+        ? ''
+        : MaterialLocalizations.of(context).formatMediumDate(date);
+  }
+
   Widget home() {
     final model = widget.model;
+    if (model.webExperience && !model.simulatesRecorder)
+      return recordingLibraryHome();
+    final shown = model.recorderBatch.expandedSaved;
+    final shownDrafts = shown.map((file) => file.localId).toSet();
+    final shownRecordings = shown
+        .map((file) => file.recordingId)
+        .where((id) => id.isNotEmpty)
+        .toSet();
     final recent = items
         .where(
           (item) =>
-              item['type'] != 'folder' && text(item['recording_id']).isEmpty,
+              item['type'] != 'folder' &&
+              text(item['recording_id']).isEmpty &&
+              !(item['type'] == 'recording' &&
+                  shownRecordings.contains(item['id'])),
         )
         .take(10)
         .toList();
     final local = model.drafts
         .where(
           (draft) =>
+              !shownDrafts.contains(draft['id']) &&
               text(draft['recording_id']).isEmpty &&
               text(draft['file_id']).isEmpty &&
               text(draft['folder_id']) == (model.workspaceFolder ?? ''),
@@ -622,16 +983,95 @@ class _PersonalHomeState extends State<PersonalHome> {
         children: [
           if (loading) const LinearProgressIndicator(minHeight: 2),
           if (error.isNotEmpty) ErrorNotice(error, retry: load),
-          if (model.simulatesRecorder) JwdSimulationControl(model),
-          if (!model.webExperience || model.simulatesRecorder)
-            RecorderTransferStatus(model),
+          Tooltip(
+            message: ui(context, 'Search'),
+            child: Material(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                onTap: search,
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.search, size: 18),
+                      const SizedBox(width: 9),
+                      UiText(
+                        'Search',
+                        style: TextStyle(color: subtle(context)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (!model.webExperience) RecorderTransferStatus(model),
+          const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: heading('Folders')),
-              CoreAction(
-                Icons.create_new_folder_outlined,
-                'New folder',
-                () => perform(context, newFolder),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PopupMenuButton<String>(
+                    tooltip: ui(context, 'All folders'),
+                    onSelected: (id) async {
+                      if (id == '@all') {
+                        navigate('Library');
+                        return;
+                      }
+                      if (id == '@new') {
+                        await perform(context, newFolder);
+                        return;
+                      }
+                      final folder = workspaceFolders
+                          .where((f) => f['id'] == id)
+                          .firstOrNull;
+                      if (folder != null && mounted) {
+                        await openPersonalItem(
+                          context,
+                          model,
+                          folder,
+                          null,
+                          workspaceFilter,
+                        );
+                        if (mounted) await load();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: '@all',
+                        child: UiText('View all'),
+                      ),
+                      for (final folder in workspaceFolders)
+                        PopupMenuItem(
+                          value: text(folder['id']),
+                          child: Text(text(folder['title'])),
+                        ),
+                      const PopupMenuItem(
+                        value: '@new',
+                        child: UiText('New folder'),
+                      ),
+                    ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.folder_open_outlined, size: 20),
+                        const SizedBox(width: 7),
+                        Flexible(child: heading('All folders')),
+                        const Icon(Icons.keyboard_arrow_down, size: 19),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => navigate('Library'),
+                child: const UiText('View all'),
               ),
               CoreAction(
                 Icons.file_upload_outlined,
@@ -646,13 +1086,14 @@ class _PersonalHomeState extends State<PersonalHome> {
                 ),
             ],
           ),
-          if (workspaceFolders.isNotEmpty)
+          if (MediaQuery.sizeOf(context).width >= 900 &&
+              workspaceFolders.isNotEmpty)
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 for (final folder in workspaceFolders.take(6))
-                  OutlinedButton.icon(
+                  ActionChip(
+                    label: Text(text(folder['title'])),
                     onPressed: () async {
                       await openPersonalItem(
                         context,
@@ -663,40 +1104,10 @@ class _PersonalHomeState extends State<PersonalHome> {
                       );
                       if (mounted) await load();
                     },
-                    icon: const Icon(Icons.folder_outlined, size: 18),
-                    label: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          text(folder['title']),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          context.strings.itemCount(
-                            (folder['child_count'] as num? ?? 0).toInt(),
-                          ),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: subtle(context),
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
               ],
             ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(child: heading('Recent files')),
-              TextButton(
-                onPressed: () => navigate('Library'),
-                child: const UiText('View all'),
-              ),
-            ],
-          ),
+          const SizedBox(height: 8),
           if ((!model.webExperience || model.simulatesRecorder) &&
               model.capturing &&
               (!model.syncingRecorder ||
@@ -711,14 +1122,27 @@ class _PersonalHomeState extends State<PersonalHome> {
               ),
             ),
           for (final draft in local) localDraftTile(draft),
-          for (final item in recent)
+          for (final (index, item) in recent.indexed) ...[
+            if (_day(item).isNotEmpty &&
+                (index == 0 || _day(recent[index - 1]) != _day(item)))
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                child: Text(
+                  _day(item),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.copyWith(color: subtle(context)),
+                ),
+              ),
             CoreTile(item, () async {
               await openPersonalItem(context, model, item);
               if (mounted) await load();
             }, showFolder: text(item['folder_title']).isNotEmpty),
+          ],
           if (!loading &&
               recent.isEmpty &&
               local.isEmpty &&
+              shownDrafts.isEmpty &&
               error.isEmpty &&
               !model.syncingRecorder)
             EmptyState(
@@ -740,6 +1164,10 @@ class _PersonalHomeState extends State<PersonalHome> {
     ++loadSequence;
     timer?.cancel();
     libraryCommands.dispose();
+    homeSearch.removeListener(_searchRecent);
+    homeSearch.dispose();
+    homeSearchFocus.dispose();
+    recorderScroll.dispose();
     widget.model.removeListener(runtimeChanged);
     super.dispose();
   }

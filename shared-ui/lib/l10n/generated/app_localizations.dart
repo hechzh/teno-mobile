@@ -3005,7 +3005,7 @@ abstract class AppLocalizations {
   /// No description provided for @label5f905992d185.
   ///
   /// In en, this message translates to:
-  /// **'Sync recordings to this phone'**
+  /// **'Transfer to Teno'**
   String get label5f905992d185;
 
   /// No description provided for @label7b905ed0eaf2.
@@ -6811,6 +6811,1584 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not verify the saved recording.'**
   String get recorderLocalVerifyFailed;
+
+  /// No description provided for @haloSyncedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Synced 1 recording} other{Synced {count} recordings}}'**
+  String haloSyncedCount(int count);
+
+  /// No description provided for @haloSavedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} saved'**
+  String haloSavedCount(int done, int total);
+
+  /// No description provided for @haloFilePercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current file {percent}%'**
+  String haloFilePercent(int percent);
+
+  /// No description provided for @haloWaitData.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for recorder data'**
+  String get haloWaitData;
+
+  /// No description provided for @haloWaitDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the recorder to reconnect'**
+  String get haloWaitDevice;
+
+  /// No description provided for @haloWaitEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for recorder confirmation'**
+  String get haloWaitEnd;
+
+  /// No description provided for @haloResuming.
+  ///
+  /// In en, this message translates to:
+  /// **'Resuming transfer'**
+  String get haloResuming;
+
+  /// No description provided for @haloRetryNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry now'**
+  String get haloRetryNow;
+
+  /// No description provided for @haloQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued for transfer'**
+  String get haloQueued;
+
+  /// No description provided for @haloDeviceDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Device information'**
+  String get haloDeviceDetails;
+
+  /// No description provided for @haloWakeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake your Halo'**
+  String get haloWakeTitle;
+
+  /// No description provided for @haloWakeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the round recording button in the center for 2–3 seconds. A steady green light means Halo is ready. Keep it near your phone.'**
+  String get haloWakeHelp;
+
+  /// No description provided for @haloChargeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Charge your Halo'**
+  String get haloChargeTitle;
+
+  /// No description provided for @haloChargeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Plug the cable into the bottom of Halo. The green light flashes while charging. Unplug it before trying again.'**
+  String get haloChargeHelp;
+
+  /// No description provided for @haloShowButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the recording button'**
+  String get haloShowButton;
+
+  /// No description provided for @haloNoResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'No response? Check charging'**
+  String get haloNoResponse;
+
+  /// No description provided for @haloConnectHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection help'**
+  String get haloConnectHelp;
+
+  /// No description provided for @haloConnectLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect later'**
+  String get haloConnectLater;
+
+  /// No description provided for @haloBound.
+  ///
+  /// In en, this message translates to:
+  /// **'Halo is linked to another account'**
+  String get haloBound;
+
+  /// No description provided for @haloBoundHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink Halo from its original account before connecting again.'**
+  String get haloBoundHelp;
+
+  /// No description provided for @haloNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Halo wasn’t found'**
+  String get haloNotFound;
+
+  /// No description provided for @haloPreviewHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview only. Devices and recordings are simulated in this tab.'**
+  String get haloPreviewHelp;
+
+  /// No description provided for @haloOtherAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate a link to another account'**
+  String get haloOtherAccount;
+
+  /// No description provided for @haloDemoBattery.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulated battery level'**
+  String get haloDemoBattery;
+
+  /// No description provided for @haloDemoReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect simulated Halo'**
+  String get haloDemoReconnect;
+
+  /// No description provided for @noteOverviewTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Note summary'**
+  String get noteOverviewTab;
+
+  /// No description provided for @noteTodoTab.
+  ///
+  /// In en, this message translates to:
+  /// **'To-dos'**
+  String get noteTodoTab;
+
+  /// No description provided for @noteAttachmentsTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments'**
+  String get noteAttachmentsTab;
+
+  /// No description provided for @noteMoveTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to'**
+  String get noteMoveTo;
+
+  /// No description provided for @noteStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Style'**
+  String get noteStyle;
+
+  /// No description provided for @noteTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get noteTags;
+
+  /// No description provided for @noteAddTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Add tag'**
+  String get noteAddTag;
+
+  /// No description provided for @noteCurrentFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Current folder'**
+  String get noteCurrentFolder;
+
+  /// No description provided for @noteNoTodos.
+  ///
+  /// In en, this message translates to:
+  /// **'No to-dos in this note.'**
+  String get noteNoTodos;
+
+  /// No description provided for @noteNoAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'No attachments yet.'**
+  String get noteNoAttachments;
+
+  /// No description provided for @noteAddAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Add attachment'**
+  String get noteAddAttachment;
+
+  /// No description provided for @noteLinkedEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked meeting'**
+  String get noteLinkedEvent;
+
+  /// No description provided for @noteChooseAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a document or image.'**
+  String get noteChooseAttachment;
+
+  /// No description provided for @noteLocalChecklist.
+  ///
+  /// In en, this message translates to:
+  /// **'Completion is saved on this device.'**
+  String get noteLocalChecklist;
+
+  /// No description provided for @noteAllSpeakers.
+  ///
+  /// In en, this message translates to:
+  /// **'All speakers'**
+  String get noteAllSpeakers;
+
+  /// No description provided for @noteSearchOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Search original text'**
+  String get noteSearchOriginal;
+
+  /// No description provided for @noteSearchCleaned.
+  ///
+  /// In en, this message translates to:
+  /// **'Search cleaned-up text'**
+  String get noteSearchCleaned;
+
+  /// No description provided for @noteSearchEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'Search edited text'**
+  String get noteSearchEdited;
+
+  /// No description provided for @noteNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching segments.'**
+  String get noteNoMatches;
+
+  /// No description provided for @noteAllSegments.
+  ///
+  /// In en, this message translates to:
+  /// **'No segments for this speaker.'**
+  String get noteAllSegments;
+
+  /// No description provided for @noteRawHint.
+  ///
+  /// In en, this message translates to:
+  /// **'As transcribed'**
+  String get noteRawHint;
+
+  /// No description provided for @noteCleanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Less repetition, same source'**
+  String get noteCleanHint;
+
+  /// No description provided for @noteEditedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes your transcript edits'**
+  String get noteEditedHint;
+
+  /// No description provided for @noteNoTags.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags yet.'**
+  String get noteNoTags;
+
+  /// No description provided for @noteSeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Seek in recording'**
+  String get noteSeek;
+
+  /// No description provided for @noteChooseSpeaker.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by speaker'**
+  String get noteChooseSpeaker;
+
+  /// No description provided for @noteRewrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewrite summary'**
+  String get noteRewrite;
+
+  /// No description provided for @noteMatchCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 matching segment} other{{count} matching segments}}'**
+  String noteMatchCount(int count);
+
+  /// No description provided for @noteTodoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} complete'**
+  String noteTodoCount(int done, int total);
+
+  /// No description provided for @noteRewritePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewrite this summary more concisely, keeping its source facts.'**
+  String get noteRewritePrompt;
+
+  /// No description provided for @noteShareTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Share transcript text'**
+  String get noteShareTranscript;
+
+  /// No description provided for @noteShareVariantHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected transcript can be shared as text.'**
+  String get noteShareVariantHint;
+
+  /// No description provided for @noteLinkMeeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Link a meeting'**
+  String get noteLinkMeeting;
+
+  /// No description provided for @noteNoMeetings.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved meetings.'**
+  String get noteNoMeetings;
+
+  /// No description provided for @noteUnlinkMeeting.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove meeting link'**
+  String get noteUnlinkMeeting;
+
+  /// No description provided for @noteMoreOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get noteMoreOptions;
+
+  /// No description provided for @noteUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This note is no longer available.'**
+  String get noteUnavailable;
+
+  /// No description provided for @selectHaloDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Select device'**
+  String get selectHaloDevice;
+
+  /// No description provided for @haloChooseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your device'**
+  String get haloChooseTitle;
+
+  /// No description provided for @haloChooseSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a device to connect'**
+  String get haloChooseSubtitle;
+
+  /// No description provided for @haloPairedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection successful'**
+  String get haloPairedTitle;
+
+  /// No description provided for @haloPairedText.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Teno Halo is connected.'**
+  String get haloPairedText;
+
+  /// No description provided for @haloPairingBegin.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get haloPairingBegin;
+
+  /// No description provided for @haloPairConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Teno Halo'**
+  String get haloPairConnect;
+
+  /// No description provided for @haloConnectAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get haloConnectAction;
+
+  /// No description provided for @haloEstimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated recording time'**
+  String get haloEstimate;
+
+  /// No description provided for @haloEstimateDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo estimate'**
+  String get haloEstimateDemo;
+
+  /// No description provided for @haloDeviceName.
+  ///
+  /// In en, this message translates to:
+  /// **'Device name'**
+  String get haloDeviceName;
+
+  /// No description provided for @haloMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording mode'**
+  String get haloMode;
+
+  /// No description provided for @haloGeneralMode.
+  ///
+  /// In en, this message translates to:
+  /// **'General mode'**
+  String get haloGeneralMode;
+
+  /// No description provided for @haloFind.
+  ///
+  /// In en, this message translates to:
+  /// **'Find recorder'**
+  String get haloFind;
+
+  /// No description provided for @haloFindHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the device name and serial number on your Halo.'**
+  String get haloFindHelp;
+
+  /// No description provided for @haloSimHomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal recordings'**
+  String get haloSimHomeTitle;
+
+  /// No description provided for @haloSimHomeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorder preview · sample data'**
+  String get haloSimHomeLabel;
+
+  /// No description provided for @haloSimHomeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your Halo'**
+  String get haloSimHomeAction;
+
+  /// No description provided for @haloSimEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'JWD connection simulator'**
+  String get haloSimEntry;
+
+  /// No description provided for @haloLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock screen preview'**
+  String get haloLock;
+
+  /// No description provided for @haloIsland.
+  ///
+  /// In en, this message translates to:
+  /// **'Dynamic Island preview'**
+  String get haloIsland;
+
+  /// No description provided for @haloSystemPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS appearance preview'**
+  String get haloSystemPreview;
+
+  /// No description provided for @haloShowProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Open sync status'**
+  String get haloShowProgress;
+
+  /// No description provided for @haloNoActiveTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'No active transfer'**
+  String get haloNoActiveTransfer;
+
+  /// No description provided for @personalAllFolders.
+  ///
+  /// In en, this message translates to:
+  /// **'All folders'**
+  String get personalAllFolders;
+
+  /// No description provided for @sourceFollowingAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow'**
+  String get sourceFollowingAudio;
+
+  /// No description provided for @haloPreviewBound.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorder belongs to another account'**
+  String get haloPreviewBound;
+
+  /// No description provided for @noteStyleSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose summary style'**
+  String get noteStyleSheetTitle;
+
+  /// No description provided for @haloScanningNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning for recorders'**
+  String get haloScanningNow;
+
+  /// No description provided for @haloMissingNow.
+  ///
+  /// In en, this message translates to:
+  /// **'No recorders found'**
+  String get haloMissingNow;
+
+  /// No description provided for @haloConnectingNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to recorder'**
+  String get haloConnectingNow;
+
+  /// No description provided for @haloTransferGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer'**
+  String get haloTransferGroup;
+
+  /// No description provided for @noteUnavailableHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Note unavailable'**
+  String get noteUnavailableHere;
+
+  /// No description provided for @noteNewTagInput.
+  ///
+  /// In en, this message translates to:
+  /// **'New tag'**
+  String get noteNewTagInput;
+
+  /// No description provided for @noteAddTagAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get noteAddTagAction;
+
+  /// No description provided for @haloSyncCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing recordings from Halo · {index} of {total}'**
+  String haloSyncCurrent(int index, int total);
+
+  /// No description provided for @haloSyncTally.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed {done} / {total}'**
+  String haloSyncTally(int done, int total);
+
+  /// No description provided for @haloSyncQueueCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Recordings in this transfer ({count})'**
+  String haloSyncQueueCount(int count);
+
+  /// No description provided for @haloSyncDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost · Sync continues after reconnection'**
+  String get haloSyncDropped;
+
+  /// No description provided for @haloSyncAwaitConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to reconnect'**
+  String get haloSyncAwaitConnection;
+
+  /// No description provided for @haloSyncWaitingRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting reconnection'**
+  String get haloSyncWaitingRow;
+
+  /// No description provided for @haloSyncChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get haloSyncChecking;
+
+  /// No description provided for @haloSyncPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferring {percent}%'**
+  String haloSyncPercent(int percent);
+
+  /// No description provided for @haloSyncDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced'**
+  String get haloSyncDone;
+
+  /// No description provided for @haloSyncSequential.
+  ///
+  /// In en, this message translates to:
+  /// **'Files sync in order. Each card original is cleared after it is verified and saved locally.'**
+  String get haloSyncSequential;
+
+  /// No description provided for @haloSyncPreviewSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'{rate} KB/s (demo)'**
+  String haloSyncPreviewSpeed(String rate);
+
+  /// No description provided for @haloDurationMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes}m {seconds}s'**
+  String haloDurationMinutes(int minutes, String seconds);
+
+  /// No description provided for @haloDurationHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h {minutes}m {seconds}s'**
+  String haloDurationHours(int hours, String minutes, String seconds);
+
+  /// No description provided for @haloSystemComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer complete'**
+  String get haloSystemComplete;
+
+  /// No description provided for @haloSystemTransferring.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferring…'**
+  String get haloSystemTransferring;
+
+  /// No description provided for @haloSystemFileCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{total} files from Halo · {done}/{total} complete'**
+  String haloSystemFileCount(int total, int done);
+
+  /// No description provided for @haloSystemDesktop.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone home screen preview'**
+  String get haloSystemDesktop;
+
+  /// No description provided for @haloSystemLockReturn.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the transfer card to simulate unlocking and return to the app'**
+  String get haloSystemLockReturn;
+
+  /// No description provided for @haloSystemIslandReturn.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the Dynamic Island to return to the app and view sync details'**
+  String get haloSystemIslandReturn;
+
+  /// No description provided for @haloAddDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Add device'**
+  String get haloAddDevice;
+
+  /// No description provided for @haloSimulatorOutcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection result'**
+  String get haloSimulatorOutcome;
+
+  /// No description provided for @haloSimulatorFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Device found'**
+  String get haloSimulatorFound;
+
+  /// No description provided for @haloSimulatorMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Device not found'**
+  String get haloSimulatorMissing;
+
+  /// No description provided for @haloSimulatorBound.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked to another account'**
+  String get haloSimulatorBound;
+
+  /// No description provided for @haloSimulatorNormalPower.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal charge'**
+  String get haloSimulatorNormalPower;
+
+  /// No description provided for @haloSimulatorLowPower.
+  ///
+  /// In en, this message translates to:
+  /// **'Low charge'**
+  String get haloSimulatorLowPower;
+
+  /// No description provided for @haloSimulatorCharging.
+  ///
+  /// In en, this message translates to:
+  /// **'Charging'**
+  String get haloSimulatorCharging;
+
+  /// No description provided for @haloSimulatorUnknownPower.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimate unavailable'**
+  String get haloSimulatorUnknownPower;
+
+  /// No description provided for @haloSimulatorOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get haloSimulatorOffline;
+
+  /// No description provided for @homeSearchRecordings.
+  ///
+  /// In en, this message translates to:
+  /// **'Search recordings'**
+  String get homeSearchRecordings;
+
+  /// No description provided for @homeNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching recordings'**
+  String get homeNoMatches;
+
+  /// No description provided for @homeFolderCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse folders'**
+  String get homeFolderCollapse;
+
+  /// No description provided for @homeFoldersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No folders yet'**
+  String get homeFoldersEmpty;
+
+  /// No description provided for @homeSearchAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Search all files'**
+  String get homeSearchAll;
+
+  /// No description provided for @homeViewTags.
+  ///
+  /// In en, this message translates to:
+  /// **'View tags'**
+  String get homeViewTags;
+
+  /// No description provided for @homeOpenTrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Trash to permanently delete this file.'**
+  String get homeOpenTrash;
+
+  /// No description provided for @homeNoTags.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags'**
+  String get homeNoTags;
+
+  /// No description provided for @haloPreviewSurface.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview surface'**
+  String get haloPreviewSurface;
+
+  /// No description provided for @haloPreviewInApp.
+  ///
+  /// In en, this message translates to:
+  /// **'In app'**
+  String get haloPreviewInApp;
+
+  /// No description provided for @haloPreviewLock.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS lock screen'**
+  String get haloPreviewLock;
+
+  /// No description provided for @haloPreviewIsland.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS Dynamic Island'**
+  String get haloPreviewIsland;
+
+  /// No description provided for @haloSimDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate disconnect'**
+  String get haloSimDisconnect;
+
+  /// No description provided for @haloSimReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate reconnection'**
+  String get haloSimReconnect;
+
+  /// No description provided for @haloSimRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart demo'**
+  String get haloSimRestart;
+
+  /// No description provided for @haloSyncPreviewInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Local sample recordings and simulated iOS screens. Reconnection verifies previously received data and continues the transfer.'**
+  String get haloSyncPreviewInfo;
+
+  /// No description provided for @haloIdleCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'When powered off, hold the center recording button for 2–3 seconds'**
+  String get haloIdleCaption;
+
+  /// No description provided for @haloIdleNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the round button in the center'**
+  String get haloIdleNote;
+
+  /// No description provided for @haloPressCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep holding until the device responds'**
+  String get haloPressCaption;
+
+  /// No description provided for @haloPressNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold for about 2–3 seconds'**
+  String get haloPressNote;
+
+  /// No description provided for @haloReadyCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'A steady green light means the device is on standby'**
+  String get haloReadyCaption;
+
+  /// No description provided for @haloReadyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'If the light is already green, you can release the button'**
+  String get haloReadyNote;
+
+  /// No description provided for @haloPrepareCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'If the device still does not respond, charge it first'**
+  String get haloPrepareCaption;
+
+  /// No description provided for @haloPrepareNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect the charging cable directly below the Teno logo'**
+  String get haloPrepareNote;
+
+  /// No description provided for @haloInsertCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'Plug the charging cable into the bottom port'**
+  String get haloInsertCaption;
+
+  /// No description provided for @haloInsertNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a compatible 5 V charger'**
+  String get haloInsertNote;
+
+  /// No description provided for @haloChargeCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'A flashing green light means the device is charging'**
+  String get haloChargeCaption;
+
+  /// No description provided for @haloChargeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Unplug before using the device'**
+  String get haloChargeNote;
+
+  /// No description provided for @haloUnplugCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'After charging, unplug the cable and try again'**
+  String get haloUnplugCaption;
+
+  /// No description provided for @haloUnplugNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This shows how to unplug the cable at any charge level'**
+  String get haloUnplugNote;
+
+  /// No description provided for @haloResetCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'After unplugging, try turning the device on again'**
+  String get haloResetCaption;
+
+  /// No description provided for @haloResetNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold the center recording button for 2–3 seconds'**
+  String get haloResetNote;
+
+  /// No description provided for @haloSearchPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection paused'**
+  String get haloSearchPaused;
+
+  /// No description provided for @haloSearchFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Teno Halo found'**
+  String get haloSearchFound;
+
+  /// No description provided for @haloSearchActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching for nearby devices…'**
+  String get haloSearchActive;
+
+  /// No description provided for @haloSearchRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart connection'**
+  String get haloSearchRestart;
+
+  /// No description provided for @haloSearchReopenFound.
+  ///
+  /// In en, this message translates to:
+  /// **'View discovered device'**
+  String get haloSearchReopenFound;
+
+  /// No description provided for @haloSearchHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Can’t find the device?'**
+  String get haloSearchHelp;
+
+  /// No description provided for @haloPlayGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Play animation'**
+  String get haloPlayGuide;
+
+  /// No description provided for @haloPauseGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause animation'**
+  String get haloPauseGuide;
+
+  /// No description provided for @haloReplayGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay animation'**
+  String get haloReplayGuide;
+
+  /// No description provided for @haloPairingProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get haloPairingProgress;
+
+  /// No description provided for @haloMissingStandby.
+  ///
+  /// In en, this message translates to:
+  /// **'Make sure the green standby light is steady and place the device near your phone.'**
+  String get haloMissingStandby;
+
+  /// No description provided for @haloMissingCharge.
+  ///
+  /// In en, this message translates to:
+  /// **'If the device won’t turn on, charge it first. Unplug before use.'**
+  String get haloMissingCharge;
+
+  /// No description provided for @haloTryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get haloTryAgain;
+
+  /// No description provided for @haloConnectedGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'Device connected · General mode'**
+  String get haloConnectedGeneral;
+
+  /// No description provided for @haloAccountBinding.
+  ///
+  /// In en, this message translates to:
+  /// **'Account binding'**
+  String get haloAccountBinding;
+
+  /// No description provided for @haloBoundExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'This device can’t connect to this account yet. Unlink it using the original account, then come back to connect.'**
+  String get haloBoundExplain;
+
+  /// No description provided for @haloUnbindQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'How do I unlink the device?'**
+  String get haloUnbindQuestion;
+
+  /// No description provided for @haloUnbindExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with the account linked to this device. Unlink it there, then switch back to this account and connect.'**
+  String get haloUnbindExplain;
+
+  /// No description provided for @haloUnbindPending.
+  ///
+  /// In en, this message translates to:
+  /// **'The exact steps are pending confirmation. This demo does not unlink the device.'**
+  String get haloUnbindPending;
+
+  /// No description provided for @haloAcknowledged.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get haloAcknowledged;
+
+  /// No description provided for @haloWelcomeReady.
+  ///
+  /// In en, this message translates to:
+  /// **'You can start using it now.'**
+  String get haloWelcomeReady;
+
+  /// No description provided for @haloDevicePersonal.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal'**
+  String get haloDevicePersonal;
+
+  /// No description provided for @haloBatteryLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery level'**
+  String get haloBatteryLevel;
+
+  /// No description provided for @haloDisconnectOrUnlink.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect or unlink device'**
+  String get haloDisconnectOrUnlink;
+
+  /// No description provided for @haloRuntimeOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated recording time: reconnect to view'**
+  String get haloRuntimeOffline;
+
+  /// No description provided for @haloRuntimeNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated recording time: about 6 hours'**
+  String get haloRuntimeNormal;
+
+  /// No description provided for @haloRuntimeLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated recording time: about 30 minutes'**
+  String get haloRuntimeLow;
+
+  /// No description provided for @haloRuntimeCharging.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated recording time: charging'**
+  String get haloRuntimeCharging;
+
+  /// No description provided for @haloRuntimeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated recording time: currently unavailable'**
+  String get haloRuntimeUnknown;
+
+  /// No description provided for @haloBatteryOfflineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The device is disconnected. Battery and runtime will update after reconnecting.'**
+  String get haloBatteryOfflineHint;
+
+  /// No description provided for @haloBatteryNormalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated in general mode. Actual recording time varies with usage.'**
+  String get haloBatteryNormalHint;
+
+  /// No description provided for @haloBatteryLowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery is low. Charge the device before a long recording.'**
+  String get haloBatteryLowHint;
+
+  /// No description provided for @haloBatteryChargingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Unplug before use. The recording-time estimate will update after unplugging.'**
+  String get haloBatteryChargingHint;
+
+  /// No description provided for @haloBatteryUnknownHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A reliable runtime estimate is unavailable. You can still see the current battery level.'**
+  String get haloBatteryUnknownHint;
+
+  /// No description provided for @haloRuntimeDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Runtime figures are demo estimates and have not been measured on Halo.'**
+  String get haloRuntimeDemo;
+
+  /// No description provided for @haloTransferHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer to the app'**
+  String get haloTransferHeading;
+
+  /// No description provided for @haloPrivacyAndSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy and security'**
+  String get haloPrivacyAndSecurity;
+
+  /// No description provided for @haloDeviceDemoData.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery, serial number and version are demo values. Open a setting to see what has been verified.'**
+  String get haloDeviceDemoData;
+
+  /// No description provided for @haloBatteryMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimation mode'**
+  String get haloBatteryMode;
+
+  /// No description provided for @haloBatteryCalibration.
+  ///
+  /// In en, this message translates to:
+  /// **'The percentage and recording time are examples. Final estimates require calibration on measured Halo hardware and do not guarantee a recording duration.'**
+  String get haloBatteryCalibration;
+
+  /// No description provided for @haloVersionNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Current version'**
+  String get haloVersionNow;
+
+  /// No description provided for @haloVersionDemo.
+  ///
+  /// In en, this message translates to:
+  /// **' (demo)'**
+  String get haloVersionDemo;
+
+  /// No description provided for @haloFirmwarePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Update procedure pending verification'**
+  String get haloFirmwarePending;
+
+  /// No description provided for @haloFirmwareProcess.
+  ///
+  /// In en, this message translates to:
+  /// **'Version checks, upgrade conditions and recovery from a failed update still need verification with the supplier.'**
+  String get haloFirmwareProcess;
+
+  /// No description provided for @haloFirmwareLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'This page does not check, download or install firmware. An unchecked version is never marked as up to date.'**
+  String get haloFirmwareLocal;
+
+  /// No description provided for @haloSettingVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry verified · Next steps pending verification'**
+  String get haloSettingVerified;
+
+  /// No description provided for @haloFindEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'The reference shows Find under Privacy and security without opening it.'**
+  String get haloFindEvidence;
+
+  /// No description provided for @haloDisconnectEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'The reference shows one entry at the bottom without opening any further options.'**
+  String get haloDisconnectEvidence;
+
+  /// No description provided for @haloFindBoundary.
+  ///
+  /// In en, this message translates to:
+  /// **'The supported Halo finding methods and their requirements still need verification, including sound, vibration, location and system finding networks.'**
+  String get haloFindBoundary;
+
+  /// No description provided for @haloDisconnectBoundary.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporarily disconnecting and unlinking an account are separate actions. The options, confirmation and effect on unsynced recordings still need verification.'**
+  String get haloDisconnectBoundary;
+
+  /// No description provided for @haloFindLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'This screen does not activate the device, read a location or simulate a successful search.'**
+  String get haloFindLocal;
+
+  /// No description provided for @haloDisconnectLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'This screen does not disconnect or unlink a device, delete recordings or simulate completion.'**
+  String get haloDisconnectLocal;
+
+  /// No description provided for @haloBackToDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to device details'**
+  String get haloBackToDetails;
+
+  /// No description provided for @notebook95e9428650b4.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a file or photo'**
+  String get notebook95e9428650b4;
+
+  /// No description provided for @notebookf4463a178555.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a file or photo'**
+  String get notebookf4463a178555;
+
+  /// No description provided for @notebookeb7eb7a8196c.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose file'**
+  String get notebookeb7eb7a8196c;
+
+  /// No description provided for @notebook7c350a73a14c.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the meeting for this note'**
+  String get notebook7c350a73a14c;
+
+  /// No description provided for @notebook4e618f42ac1e.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse answer'**
+  String get notebook4e618f42ac1e;
+
+  /// No description provided for @notebook582da7eca10d.
+  ///
+  /// In en, this message translates to:
+  /// **'Concise points'**
+  String get notebook582da7eca10d;
+
+  /// No description provided for @notebookd435d442a967.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy note summary'**
+  String get notebookd435d442a967;
+
+  /// No description provided for @notebook7eee33430243.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy summary'**
+  String get notebook7eee33430243;
+
+  /// No description provided for @notebooke8e908b8b9c0.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save tag'**
+  String get notebooke8e908b8b9c0;
+
+  /// No description provided for @notebookde039b9a9453.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom templates'**
+  String get notebookde039b9a9453;
+
+  /// No description provided for @notebookc7874aaa0fab.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get notebookc7874aaa0fab;
+
+  /// No description provided for @notebook9ce00474bace.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter tag name'**
+  String get notebook9ce00474bace;
+
+  /// No description provided for @notebook33504effc8b8.
+  ///
+  /// In en, this message translates to:
+  /// **'Export note · TXT'**
+  String get notebook33504effc8b8;
+
+  /// No description provided for @notebookb701819a21b2.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter the transcript by speaker.'**
+  String get notebookb701819a21b2;
+
+  /// No description provided for @notebook3988447fd30c.
+  ///
+  /// In en, this message translates to:
+  /// **'Give me the highlights…'**
+  String get notebook3988447fd30c;
+
+  /// No description provided for @notebookcf1e2608ed6f.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting source'**
+  String get notebookcf1e2608ed6f;
+
+  /// No description provided for @notebook9fb4b09842fa.
+  ///
+  /// In en, this message translates to:
+  /// **'No linked meeting'**
+  String get notebook9fb4b09842fa;
+
+  /// No description provided for @notebook6aa90334dab6.
+  ///
+  /// In en, this message translates to:
+  /// **'Note body'**
+  String get notebook6aa90334dab6;
+
+  /// No description provided for @notebook569ac075dcd4.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording actions'**
+  String get notebook569ac075dcd4;
+
+  /// No description provided for @notebooka4be29f8457d.
+  ///
+  /// In en, this message translates to:
+  /// **'Regenerate summary'**
+  String get notebooka4be29f8457d;
+
+  /// No description provided for @notebook9926c61c8ae4.
+  ///
+  /// In en, this message translates to:
+  /// **'Search styles'**
+  String get notebook9926c61c8ae4;
+
+  /// No description provided for @notebook034e1e68c0e8.
+  ///
+  /// In en, this message translates to:
+  /// **'Select meeting source'**
+  String get notebook034e1e68c0e8;
+
+  /// No description provided for @notebookc2dedfe4d5ad.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary rewritten'**
+  String get notebookc2dedfe4d5ad;
+
+  /// No description provided for @notebook969021dcd308.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a timestamp to seek to that segment'**
+  String get notebook969021dcd308;
+
+  /// No description provided for @notebook73f146836d06.
+  ///
+  /// In en, this message translates to:
+  /// **'This display name is saved on this device.'**
+  String get notebook73f146836d06;
+
+  /// No description provided for @notebook0ba83cb8e8ae.
+  ///
+  /// In en, this message translates to:
+  /// **'Your question'**
+  String get notebook0ba83cb8e8ae;
+
+  /// No description provided for @notebooka16a4eda7cb2.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer'**
+  String get notebooka16a4eda7cb2;
+
+  /// No description provided for @notebook0fcc6594fca6.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove attachment'**
+  String get notebook0fcc6594fca6;
+
+  /// No description provided for @notebook3d08ced31bd8.
+  ///
+  /// In en, this message translates to:
+  /// **'Move this file to Trash?'**
+  String get notebook3d08ced31bd8;
+
+  /// No description provided for @notebooke172754c14c8.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this attachment from the recording?'**
+  String get notebooke172754c14c8;
+
+  /// No description provided for @recordingRowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get recordingRowMore;
+
+  /// No description provided for @notebookSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get notebookSend;
+
+  /// No description provided for @homeRowOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get homeRowOpen;
+
+  /// No description provided for @notebookc614ba7c453c.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get notebookc614ba7c453c;
+
+  /// No description provided for @notebooke296ede24dcd.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary rewrite'**
+  String get notebooke296ede24dcd;
+
+  /// No description provided for @notebookc98fccc5243a.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording playback'**
+  String get notebookc98fccc5243a;
+
+  /// No description provided for @notebook298c39056151.
+  ///
+  /// In en, this message translates to:
+  /// **'Playing'**
+  String get notebook298c39056151;
+
+  /// No description provided for @sourceNameSpeakerAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Name this speaker'**
+  String get sourceNameSpeakerAction;
+
+  /// No description provided for @notebook07cfdc2d32a8.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how to organize this summary.'**
+  String get notebook07cfdc2d32a8;
+
+  /// No description provided for @notebook41fb96cc1e79.
+  ///
+  /// In en, this message translates to:
+  /// **'Your previous version stays in Version history.'**
+  String get notebook41fb96cc1e79;
+
+  /// No description provided for @notebookc4660ba5a177.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting recap'**
+  String get notebookc4660ba5a177;
+
+  /// No description provided for @notebook54af414a0eba.
+  ///
+  /// In en, this message translates to:
+  /// **'How should this summary be organized?'**
+  String get notebook54af414a0eba;
+
+  /// No description provided for @notebook3ea4aa42b599.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved templates are available for other recordings.'**
+  String get notebook3ea4aa42b599;
+
+  /// No description provided for @notebookf73892470aee.
+  ///
+  /// In en, this message translates to:
+  /// **'These tags apply to the recording and its notes.'**
+  String get notebookf73892470aee;
+
+  /// No description provided for @notebookf50992971748.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected files appear in Attachments.'**
+  String get notebookf50992971748;
+
+  /// No description provided for @notebooke61880f0a903.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to a folder'**
+  String get notebooke61880f0a903;
+
+  /// No description provided for @copySummaryField.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary to copy'**
+  String get copySummaryField;
+
+  /// No description provided for @copyTranscriptField.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript to copy'**
+  String get copyTranscriptField;
+
+  /// No description provided for @copyPermissionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If your browser blocks clipboard access, select the text above to copy it.'**
+  String get copyPermissionHint;
+
+  /// No description provided for @notebook26bfbd5c83f9.
+  ///
+  /// In en, this message translates to:
+  /// **'No file selected'**
+  String get notebook26bfbd5c83f9;
+
+  /// No description provided for @notebook748f8e98c1c8.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps speech, repetition and original phrasing'**
+  String get notebook748f8e98c1c8;
+
+  /// No description provided for @notebook36ee6ea4d531.
+  ///
+  /// In en, this message translates to:
+  /// **'Less repetition and clearer paragraphs, with the original timestamps'**
+  String get notebook36ee6ea4d531;
 }
 
 class _AppLocalizationsDelegate

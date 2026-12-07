@@ -3,13 +3,13 @@ import 'font_families.dart';
 
 /// Teno MVP tokens, shared by the browser and native Flutter surfaces.
 ThemeData mvpTheme(bool dark) {
-  final paper = Color(dark ? 0xFF191F1B : 0xFFFBFAF6);
-  final card = Color(dark ? 0xFF242D25 : 0xFFF3F4EC);
+  final paper = Color(dark ? 0xFF191F1B : 0xFFFBFAF7);
+  final card = Color(dark ? 0xFF242D25 : 0xFFF3F4ED);
   final sage = Color(dark ? 0xFF344632 : 0xFFE4EDDA);
-  final green = Color(dark ? 0xFFB4D19E : 0xFF356448);
-  final ink = Color(dark ? 0xFFEEF1E9 : 0xFF252C24);
-  final muted = Color(dark ? 0xFFB2BBAA : 0xFF697064);
-  final line = Color(dark ? 0xFF394338 : 0xFFE1E4D9);
+  final green = Color(dark ? 0xFFB4D19E : 0xFF41644E);
+  final ink = Color(dark ? 0xFFEEF1E9 : 0xFF292D27);
+  final muted = Color(dark ? 0xFFB2BBAA : 0xFF85877F);
+  final line = Color(dark ? 0xFF394338 : 0xFFE4E3DC);
   final colors =
       ColorScheme.fromSeed(
         seedColor: green,

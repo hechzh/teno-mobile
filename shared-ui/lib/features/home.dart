@@ -274,8 +274,17 @@ class _HomePageState extends State<HomePage> {
   );
 
   Widget homeBody() {
+    final shown = model.recorderBatch.expandedSaved;
+    final shownDrafts = shown.map((file) => file.localId).toSet();
+    final shownRecordings = shown.map((file) => file.recordingId).toSet();
+    final recordings = model.recordings
+        .where((r) => !shownRecordings.contains(r['id']))
+        .toList();
     final local = model.drafts
-        .where((d) => text(d['recording_id']).isEmpty)
+        .where(
+          (d) =>
+              text(d['recording_id']).isEmpty && !shownDrafts.contains(d['id']),
+        )
         .toList();
     return RefreshIndicator(
       onRefresh: model.refresh,
@@ -341,6 +350,7 @@ class _HomePageState extends State<HomePage> {
           ],
           if (model.recordings.isEmpty &&
               local.isEmpty &&
+              shownDrafts.isEmpty &&
               !model.loading &&
               !model.syncingRecorder &&
               model.error.isEmpty)
@@ -352,23 +362,20 @@ class _HomePageState extends State<HomePage> {
                 child: const UiText('Connect recorder'),
               ),
             ),
-          for (var i = 0; i < model.recordings.length; i++) ...[
+          for (var i = 0; i < recordings.length; i++) ...[
             if (i == 0 ||
-                dateLabel(model.recordings[i]['created_at']) !=
-                    dateLabel(model.recordings[i - 1]['created_at']))
+                dateLabel(recordings[i]['created_at']) !=
+                    dateLabel(recordings[i - 1]['created_at']))
               Padding(
                 padding: const EdgeInsets.only(top: 20, bottom: 3),
                 child: Text(
-                  dateLabel(model.recordings[i]['created_at']),
+                  dateLabel(recordings[i]['created_at']),
                   style: const TextStyle(color: muted, fontSize: 12),
                 ),
               ),
             RecordTile(
-              model.recordings[i],
-              () => push(
-                context,
-                DetailPage(model, text(model.recordings[i]['id'])),
-              ),
+              recordings[i],
+              () => push(context, DetailPage(model, text(recordings[i]['id']))),
             ),
           ],
           if (model.moreAvailable && model.recordings.isNotEmpty)

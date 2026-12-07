@@ -50,6 +50,7 @@ class _TenoAppState extends State<TenoApp> with WidgetsBindingObserver {
     builder: (context, _) => MaterialApp(
       title: 'Teno',
       initialRoute: '/',
+      navigatorObservers: [personalRouteObserver],
       builder: widget.builder,
       locale: widget.model.interfaceLanguage == 'system'
           ? null

@@ -54,7 +54,7 @@ class PersonalSettings extends StatelessWidget {
       settingsGroup(context, 'Recorder & files'),
       settingsEntry(
         context,
-        model.webExperience ? 'Note Halo' : 'My recorders',
+        model.webExperience ? 'Halo' : 'My recorders',
         Icons.devices_other,
         () => push(context, DevicePage(model)),
       ),

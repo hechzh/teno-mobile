@@ -6,7 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/model.dart';
-import '../ui/jwd_simulation.dart';
+import '../ui/jwd_simulation.dart' show recorderSyncColors;
+import '../ui/prototype_icon.dart';
 import '../platform/runtime.g.dart';
 import '../ui/widgets.dart';
 import '../ui/personal_widgets.dart';
@@ -143,115 +144,457 @@ String? recorderTransferError(BuildContext context, DeviceState device) {
 }
 
 class RecorderTransferStatus extends StatelessWidget {
-  const RecorderTransferStatus(this.model, {super.key});
+  const RecorderTransferStatus(
+    this.model, {
+    super.key,
+    this.showRecordings = false,
+  });
   final TenoModel model;
+  final bool showRecordings;
+
+  String _fileStatus(
+    BuildContext context,
+    RecorderBatchFile file,
+    DeviceState device,
+  ) {
+    final strings = context.strings;
+    if (file.saved) return strings.haloSyncDone;
+    if (!device.connected || device.syncStage == 'waiting_device') {
+      return strings.haloSyncWaitingRow;
+    }
+    if (file.waiting) return ui(context, 'Waiting to retry');
+    if (!file.active) return strings.haloQueued;
+    final progress = file.progress;
+    return switch (device.syncStage) {
+      'preparing' => strings.haloQueued,
+      'waiting_data' => strings.haloWaitData,
+      'waiting_retry' => ui(context, 'Waiting to retry'),
+      'waiting_end' => strings.haloWaitEnd,
+      'recovering' => strings.haloResuming,
+      'verifying' => ui(context, 'Verifying complete recording'),
+      _ =>
+        progress == null
+            ? strings.haloSystemTransferring
+            : strings.haloSyncPercent((progress * 100).floor()),
+    };
+  }
+
+  Widget _track(
+    double? progress,
+    double height,
+    ColorScheme colors,
+    Color track,
+  ) => LinearProgressIndicator(
+    value: progress,
+    minHeight: height,
+    color: colors.primary,
+    backgroundColor: track,
+    borderRadius: BorderRadius.circular(height),
+    trackGap: 0,
+    stopIndicatorRadius: 0,
+  );
+
+  Widget _recordingRow(
+    BuildContext context,
+    ColorScheme colors, {
+    required String name,
+    required int durationMs,
+    required String status,
+    required bool saved,
+  }) {
+    final seconds = durationMs ~/ 1000;
+    final ss = (seconds % 60).toString().padLeft(2, '0');
+    final length = seconds >= 3600
+        ? context.strings.haloDurationHours(
+            seconds ~/ 3600,
+            ((seconds ~/ 60) % 60).toString().padLeft(2, '0'),
+            ss,
+          )
+        : seconds >= 60
+        ? context.strings.haloDurationMinutes(seconds ~/ 60, ss)
+        : coreDuration(durationMs, context: context);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 23),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            name,
+            style: TextStyle(
+              fontFamily: 'NotoSansSC',
+              fontSize: 18,
+              height: 1.6,
+              letterSpacing: 0,
+              color: saved ? colors.onSurface : colors.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            [if (durationMs > 0) length, status].join('  ·  '),
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.6,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final device = model.runtime!.device;
-    final cleanupFailed = device.syncStage == 'cleanup_failed';
-    if (device.syncStage == 'failed' || cleanupFailed) {
-      return Card(
-        elevation: 0,
-        margin: const EdgeInsets.only(bottom: 12),
-        child: MenuRow(
-          Icons.sync_problem,
-          cleanupFailed
-              ? 'Could not remove some recorder files'
-              : 'Recorder sync interrupted',
-          () => push(context, DevicePage(model)),
-          subtitle:
-              !cleanupFailed &&
-                  device.status.contains(
-                    'Could not verify the saved recording.',
-                  )
-              ? 'Could not verify the saved recording.'
-              : null,
-        ),
-      );
-    }
-    const recovery = {
+    final stage = device.syncStage;
+    final folder = model.workspaceFolder ?? '';
+    final batch = model.recorderBatch;
+    final files = batch.inFolder(folder);
+    final saved = files.where((f) => f.saved).length;
+    final error = recorderTransferError(context, device);
+    final recovering = const {
       'waiting_data',
       'waiting_device',
       'waiting_retry',
       'waiting_end',
       'recovering',
-    };
-    final stage = device.syncStage;
-    if (!model.syncingRecorder && !recovery.contains(stage))
-      return const SizedBox.shrink();
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
-    final tasks = jsonRows(
-      device.filesJson,
-    ).where((row) => row['sync_task'] == true).toList();
-    final active =
-        tasks.where((row) => row['sync_active'] == true).firstOrNull ??
-        tasks.firstOrNull;
-    final progress =
-        (device.receiving || recovery.contains(stage)) &&
-            device.expectedBytes > 0
+    }.contains(stage);
+    final working = model.syncingRecorder || recovering;
+    final complete =
+        !working && error == null && files.isNotEmpty && saved == files.length;
+    final visible =
+        (!batch.hasFiles || files.isNotEmpty) &&
+        (working || error != null || complete);
+    if (!visible && !showRecordings) return const SizedBox.shrink();
+
+    final current = batch.currentFile;
+    final active = current?.folder == folder ? current : null;
+    final progress = files.isNotEmpty
+        ? batch.progress(files)
+        : (device.receiving || recovering) && device.expectedBytes > 0
         ? (device.receivedBytes / device.expectedBytes).clamp(0.0, .99)
         : null;
-    final title = switch (stage) {
-      'waiting_data' => zh ? '等待录音卡响应' : 'Waiting for recorder data',
-      'waiting_device' => zh ? '等待录音卡连接' : 'Waiting for recorder',
-      'waiting_retry' => zh ? '等待重试' : 'Waiting to retry',
-      'waiting_end' => zh ? '等待录音卡确认' : 'Waiting for recorder confirmation',
-      'recovering' => zh ? '正在恢复同步' : 'Resuming transfer',
-      'cleaning' => ui(context, 'Removing saved recording from recorder'),
-      'verifying' => ui(context, 'Verifying complete recording'),
-      _ => ui(
-        context,
-        device.receiving
-            ? 'Syncing from recorder'
-            : 'Preparing to sync recording',
-      ),
+    final expanded = files.isNotEmpty && batch.expandedFolder == folder;
+    final strings = context.strings;
+    final colors = recorderSyncColors(context);
+    final muted = TextStyle(
+      fontSize: 12,
+      height: 1.6,
+      color: colors.onSurfaceVariant,
+    );
+    final headline =
+        error ??
+        (complete
+            ? strings.haloSyncedCount(saved)
+            : switch (stage) {
+                'waiting_data' => strings.haloWaitData,
+                'waiting_device' => strings.haloSyncDropped,
+                'waiting_retry' => ui(context, 'Waiting to retry'),
+                'waiting_end' => strings.haloWaitEnd,
+                'recovering' => strings.haloResuming,
+                'cleaning' => ui(
+                  context,
+                  'Removing saved recording from recorder',
+                ),
+                'verifying' => ui(context, 'Verifying complete recording'),
+                _ =>
+                  device.receiving && stage != 'preparing'
+                      ? active == null
+                            ? ui(context, 'Syncing from recorder')
+                            : strings.haloSyncCurrent(
+                                files.indexOf(active) + 1,
+                                files.length,
+                              )
+                      : '${ui(context, 'Checking for recordings to sync')}…',
+              });
+
+    final rate =
+        model.simulatesRecorder && active?.reportedBytesPerSecond != null
+        ? active!.reportedBytesPerSecond!.toDouble()
+        : batch.bytesPerSecond;
+    String speed = '';
+    if (stage == 'waiting_device') {
+      speed = strings.haloSyncAwaitConnection;
+    } else if (stage == 'preparing') {
+      speed = strings.haloSyncChecking;
+    } else if (device.receiving &&
+        !recovering &&
+        stage != 'verifying' &&
+        (rate ?? 0) > 0) {
+      final kib = rate! / 1024;
+      final display = kib.toStringAsFixed(kib == kib.roundToDouble() ? 0 : 1);
+      speed = model.simulatesRecorder
+          ? strings.haloSyncPreviewSpeed(display)
+          : '$display KB/s';
+    }
+    final count = model.simulatesRecorder
+        ? strings.haloSyncTally(saved, files.length)
+        : strings.haloSavedCount(saved, files.length);
+    final showFallbackPercent =
+        !model.simulatesRecorder &&
+        !complete &&
+        progress != null &&
+        (files.isEmpty || recovering);
+    final progressLabel = progress == null
+        ? ''
+        : '${(progress * 100).floor()}%';
+    final open = files.isNotEmpty
+        ? model.toggleRecorderBatch
+        : error == null
+        ? null
+        : () => push(context, DevicePage(model));
+    final visibleCopyIds = {
+      if (visible)
+        for (final file in files)
+          if (file.saved) file.localId,
     };
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      color: colors.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (visible)
+          Container(
+            padding: const EdgeInsets.only(top: 13, bottom: 17),
+            decoration: BoxDecoration(
+              border: Border.symmetric(
+                horizontal: BorderSide(color: colors.outlineVariant),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.sync, size: 18, color: colors.primary),
-                const SizedBox(width: 10),
-                Expanded(child: Text(title)),
-                if (progress != null) Text('${(progress * 100).round()}%'),
+                Semantics(
+                  container: true,
+                  button: open != null,
+                  expanded: files.isEmpty ? null : expanded,
+                  label: [
+                    headline,
+                    if (!complete && files.isNotEmpty) count,
+                    if (!expanded && active != null && recovering) active.name,
+                    if (!complete && progressLabel.isNotEmpty) progressLabel,
+                    if (speed.isNotEmpty) speed,
+                  ].join(' · '),
+                  child: InkWell(
+                    onTap: open,
+                    child: ExcludeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 5, bottom: 9),
+                              child: Row(
+                                children: [
+                                  if (error == null)
+                                    PrototypeIcon(
+                                      'refresh-cw',
+                                      size: 17,
+                                      color: colors.onSurface,
+                                    )
+                                  else
+                                    Icon(
+                                      Icons.sync_problem,
+                                      size: 17,
+                                      color: colors.error,
+                                    ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      headline,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        height: 1.6,
+                                        color: colors.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  if (files.isNotEmpty)
+                                    RotatedBox(
+                                      quarterTurns: expanded ? 2 : 0,
+                                      child: PrototypeIcon(
+                                        'chevron-down',
+                                        size: 17,
+                                        color: colors.onSurface,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (working && error == null)
+                            _track(
+                              progress,
+                              5,
+                              colors,
+                              colors.surfaceContainerLow,
+                            ),
+                          if (!complete &&
+                              (files.isNotEmpty ||
+                                  speed.isNotEmpty ||
+                                  showFallbackPercent))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                spacing: 8,
+                                children: [
+                                  Text(
+                                    [
+                                      if (speed.isNotEmpty) speed,
+                                      if (showFallbackPercent) progressLabel,
+                                    ].join(' · '),
+                                    style: muted,
+                                  ),
+                                  if (files.isNotEmpty)
+                                    Text(count, style: muted),
+                                ],
+                              ),
+                            ),
+                          if (!model.simulatesRecorder &&
+                              !expanded &&
+                              active != null &&
+                              recovering)
+                            Text(active.name, style: muted),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (expanded)
+                  Container(
+                    margin: const EdgeInsets.only(top: 14),
+                    padding: const EdgeInsets.fromLTRB(13, 16, 13, 4),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          strings.haloSyncQueueCount(files.length),
+                          style: muted,
+                        ),
+                        for (final file in files)
+                          Container(
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: colors.outlineVariant,
+                                ),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  children: [
+                                    Text(
+                                      file.name,
+                                      style: TextStyle(
+                                        fontFamily: 'NotoSansSC',
+                                        fontSize: 13,
+                                        height: 1.6,
+                                        letterSpacing: 0,
+                                        color: colors.onSurface,
+                                      ),
+                                    ),
+                                    Text(
+                                      _fileStatus(context, file, device),
+                                      style: muted.copyWith(
+                                        color: colors.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 9),
+                                _track(
+                                  file.progress ?? 0,
+                                  3,
+                                  colors,
+                                  colors.outlineVariant,
+                                ),
+                              ],
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(strings.haloSyncSequential, style: muted),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (stage == 'waiting_retry' &&
                     device.connected &&
                     !device.busy)
-                  TextButton(
-                    onPressed: () => perform(
-                      context,
-                      () => model.host.controlDevice(DeviceAction.sync, '', ''),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () => perform(
+                        context,
+                        () =>
+                            model.host.controlDevice(DeviceAction.sync, '', ''),
+                      ),
+                      child: Text(strings.haloRetryNow),
                     ),
-                    child: Text(zh ? '立即重试' : 'Retry now'),
+                  ),
+                if (error != null && files.isNotEmpty)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () => push(context, DevicePage(model)),
+                      child: Text(strings.haloDeviceDetails),
+                    ),
                   ),
               ],
             ),
-            if (active != null)
-              Text(
-                text(active['name']),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+          ),
+        if (showRecordings) ...[
+          if (visible && !expanded)
+            for (final file in files)
+              _recordingRow(
+                context,
+                colors,
+                name: file.name,
+                durationMs: file.durationMs,
+                status: _fileStatus(context, file, device),
+                saved: file.saved,
               ),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(value: progress, minHeight: 3),
-          ],
-        ),
-      ),
+          for (final draft in model.drafts)
+            if (text(draft['folder_id']) == folder &&
+                text(draft['id']).isNotEmpty &&
+                visibleCopyIds.add(text(draft['id'])))
+              _recordingRow(
+                context,
+                colors,
+                name: text(draft['title'] ?? draft['jwd_file']),
+                durationMs: (draft['duration_ms'] as num?)?.toInt() ?? 0,
+                status: strings.haloSyncDone,
+                saved: true,
+              ),
+        ],
+      ],
     );
   }
 }
 
 class DevicePage extends StatefulWidget {
-  const DevicePage(this.model, {super.key, this.selectedHardwareId = ''});
+  const DevicePage(
+    this.model, {
+    super.key,
+    this.selectedHardwareId = '',
+    this.chooseDevice = false,
+    this.beginPairing = false,
+  });
+  final bool chooseDevice, beginPairing;
   final TenoModel model;
   final String selectedHardwareId;
   @override
@@ -263,6 +606,8 @@ class _DevicePageState extends State<DevicePage> {
   bool initiating = false;
   int scanAttempt = 0;
   bool showNearby = false;
+  bool helpOpen = false;
+  bool chargingHelp = false;
   bool startedConnection = false;
   String deviceError = '';
   String syncError = '';
@@ -327,6 +672,8 @@ class _DevicePageState extends State<DevicePage> {
     setState(() {
       initiating = true;
       deviceError = '';
+      helpOpen = false;
+      chargingHelp = false;
     });
     try {
       // Prepare the existing device key. Previously saved connections can work offline.
@@ -599,8 +946,13 @@ class _DevicePageState extends State<DevicePage> {
           child: Center(child: UiText('Sign in to continue.')),
         );
       }
-      if (model.webExperience && !model.simulatesRecorder)
-        return RecorderProductPage(model: model);
+      if (model.webExperience || model.simulatesRecorder) {
+        return HaloDevicePage(
+          model,
+          chooseDevice: widget.chooseDevice,
+          beginPairing: widget.beginPairing,
+        );
+      }
       final device = model.runtime!.device;
       final remembered = text(device.rememberedIdentifier).isNotEmpty;
       final known = remembered || device.authorized;
@@ -617,21 +969,38 @@ class _DevicePageState extends State<DevicePage> {
           !busy &&
           (!model.capturing || model.runtime!.capture.phase == 'interrupted');
       final canTransfer = device.authorized && !busy && !model.capturing;
+      final transferring = device.authorized && model.syncingRecorder;
+      final missing =
+          startedConnection &&
+          !busy &&
+          !device.connected &&
+          (device.status.startsWith('No JWD recorder found') ||
+              device.status.startsWith('Your last recorder is unavailable') ||
+              device.status.startsWith('No recorder found') ||
+              device.status == 'No recorders found');
+      final guiding = !device.connected && (helpOpen || missing);
       final status = deviceError.isNotEmpty
           ? statusText(context, deviceError)
+          : missing
+          ? context.strings.haloNotFound
           : device.authorized
           ? ui(context, 'Recorder connected')
           : startedConnection && failure == null
           ? statusText(context, device.status)
           : ui(context, 'Recorder not connected');
       return PageFrame(
-        title: 'Note Halo',
+        title: 'Halo',
         child: ListView(
           padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
           children: [
-            if (model.simulatesRecorder) JwdSimulationControl(model),
-            NoteHaloImage(server: model.runtime!.session.server),
-            if (!known)
+            if (guiding)
+              HaloConnectionGuide(
+                charging: chargingHelp,
+                onSwitch: () => setState(() => chargingHelp = !chargingHelp),
+              )
+            else
+              const HaloIllustration(height: 148),
+            if (!known && !guiding)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: UiText(
@@ -649,12 +1018,54 @@ class _DevicePageState extends State<DevicePage> {
             ),
             if (!device.authorized)
               ...connectionHelp(device, remembered: remembered),
+            if (!device.connected && !guiding && !busy)
+              TextButton.icon(
+                onPressed: () => setState(() => helpOpen = true),
+                icon: const Icon(Icons.help_outline),
+                label: Text(context.strings.haloConnectHelp),
+              ),
+            if (guiding && !busy)
+              TextButton(
+                onPressed: () => Navigator.maybePop(context),
+                child: Text(context.strings.haloConnectLater),
+              ),
             if (known) ...[
+              if (failure != null)
+                MenuRow(
+                  Icons.sync_problem,
+                  'Transfer to Teno',
+                  canTransfer ? sync : null,
+                  subtitle: failure,
+                ),
               const Divider(),
               MenuRow(
                 Icons.battery_std_outlined,
                 'Battery',
-                null,
+                () => push(
+                  context,
+                  PageFrame(
+                    title: 'Battery',
+                    child: AnimatedBuilder(
+                      animation: model,
+                      builder: (context, _) {
+                        final battery = model.runtime!.device.battery;
+                        return ListView(
+                          padding: const EdgeInsets.all(22),
+                          children: [
+                            const HaloIllustration(height: 138),
+                            Text(
+                              battery.isEmpty
+                                  ? ui(context, 'Not received')
+                                  : statusText(context, battery),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.headlineLarge,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
                 trailing: Text(
                   device.authorized
                       ? statusText(context, device.battery)
@@ -672,21 +1083,69 @@ class _DevicePageState extends State<DevicePage> {
                 'Firmware update',
                 () => push(context, RecorderFirmwarePage(model)),
               ),
+              const Divider(),
+              if (failure == null)
+                MenuRow(
+                  Icons.sync,
+                  'Transfer to Teno',
+                  transferring
+                      ? () => showRecorderHome(context, model)
+                      : canTransfer
+                      ? sync
+                      : null,
+                  subtitle: syncError.isNotEmpty
+                      ? statusText(context, syncError)
+                      : failure,
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: canTransfer || transferring
+                        ? subtle(context)
+                        : Theme.of(context).disabledColor,
+                  ),
+                ),
+              const Divider(),
               MenuRow(
-                Icons.sync,
-                'Sync recordings to this phone',
-                canTransfer ? sync : null,
-                subtitle: syncError.isNotEmpty
-                    ? statusText(context, syncError)
-                    : failure,
-                trailing: Icon(
-                  Icons.chevron_right,
-                  color: canTransfer
-                      ? subtle(context)
-                      : Theme.of(context).disabledColor,
+                Icons.search,
+                'Find recorder',
+                () => push(
+                  context,
+                  Builder(
+                    builder: (detail) => PageFrame(
+                      title: 'Find recorder',
+                      child: ListView(
+                        padding: const EdgeInsets.all(22),
+                        children: [
+                          UiText(
+                            'Find recorder',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 12),
+                          const UiText(
+                            'Check the device name and serial number on your Halo.',
+                          ),
+                          const SizedBox(height: 16),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const UiText('Device name'),
+                            trailing: const Text('Halo'),
+                          ),
+                          if (serial.isNotEmpty)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const UiText('Serial number'),
+                              subtitle: Text(serial),
+                            ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(detail),
+                            child: const UiText('Done'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const Divider(),
               if (device.authorized)
                 OutlinedButton(
                   onPressed: canManage

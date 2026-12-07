@@ -26,7 +26,16 @@ flutter:
         - asset: assets/fonts/NotoSansSC-Regular.ttf
   assets:
     - assets/fonts/OFL-NotoSansSC.txt
+    - assets/outline-icons/
     - assets/device-media/note-halo.jpg
+    - assets/device-media/halo-device.webp
+    - assets/device-media/halo-finger.webp
+    - assets/device-media/halo-oled-ready.webp
+    - assets/device-media/halo-oled-charge.webp
+    - assets/device-media/halo-wake.webp
+    - assets/device-media/halo-charge.webp
+    - assets/device-media/halo-wake.png
+    - assets/device-media/halo-charge.png
   module:
     androidX: true
     androidPackage: com.teno.shared

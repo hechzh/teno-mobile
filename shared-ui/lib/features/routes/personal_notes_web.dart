@@ -30,6 +30,9 @@ Widget PersonalNoteEditor(
   Json? note,
   String? folderId,
   String? initialBody,
+  String? recordingId,
+  bool Function()? isCurrent,
+  bool sheet = false,
 }) => DeferredContent(
   key: key,
   load: page.loadLibrary,
@@ -38,6 +41,9 @@ Widget PersonalNoteEditor(
     note: note,
     folderId: folderId,
     initialBody: initialBody,
+    recordingId: recordingId,
+    isCurrent: isCurrent,
+    sheet: sheet,
   ),
 );
 
@@ -48,6 +54,7 @@ Widget PersonalTemplatePicker(
   String? initial,
   String actionLabel = 'Use this template',
   ValueChanged<String?>? onOutputLanguage,
+  void Function(String id, String name)? onStyleSelected,
 }) => DeferredContent(
   key: key,
   load: page.loadLibrary,
@@ -57,6 +64,7 @@ Widget PersonalTemplatePicker(
     allowTranscript: allowTranscript,
     actionLabel: actionLabel,
     onOutputLanguage: onOutputLanguage,
+    onStyleSelected: onStyleSelected,
   ),
 );
 

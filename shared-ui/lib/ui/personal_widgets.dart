@@ -192,6 +192,7 @@ class CoreFrame extends StatelessWidget {
         ? Theme.of(context).colorScheme.surfaceContainerLowest
         : null,
     appBar: AppBar(
+      centerTitle: sheet ? false : null,
       backgroundColor: sheet
           ? Theme.of(context).colorScheme.surfaceContainerLowest
           : null,

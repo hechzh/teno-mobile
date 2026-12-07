@@ -105,6 +105,8 @@ class CircleAction extends StatelessWidget {
   );
 }
 
+final personalRouteObserver = RouteObserver<PageRoute<dynamic>>();
+
 class PageFrame extends StatelessWidget {
   const PageFrame({
     super.key,
@@ -336,6 +338,7 @@ Future<String?> inputDialog(
   String title, {
   String initial = '',
   bool multiline = false,
+  InputDecoration decoration = const InputDecoration(),
 }) async {
   final controller = TextEditingController(text: initial);
   final result = await showDialog<String>(
@@ -344,6 +347,7 @@ Future<String?> inputDialog(
       title: UiText(title),
       content: TextField(
         controller: controller,
+        decoration: decoration,
         autofocus: true,
         minLines: multiline ? 4 : 1,
         maxLines: multiline ? 8 : 1,

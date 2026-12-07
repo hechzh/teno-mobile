@@ -515,7 +515,7 @@
   "label0d681ad655bb": "Summary versions",
   "labele2d55694b6a7": "Supported files",
   "label16d7372e3162": "Switch to Edited text to make changes. The original stays unchanged.",
-  "label5f905992d185": "Sync recordings to this phone",
+  "label5f905992d185": "Transfer to Teno",
   "label7b905ed0eaf2": "Template name",
   "label1ad5d815ceef": "Template options",
   "label56b564b75c7f": "Templates",
@@ -1271,5 +1271,383 @@
   "recorderRemoveError": "Could not remove the recorder. Try again.",
   "recorderWebConnect": "Use the Teno mobile app to connect and sync your recorder.",
   "recorderUnreportedSerial": "Not available yet",
-  "recorderLocalVerifyFailed": "Could not verify the saved recording."
+  "recorderLocalVerifyFailed": "Could not verify the saved recording.",
+  "haloSyncedCount": "{count, plural, =1{Synced 1 recording} other{Synced {count} recordings}}",
+  "@haloSyncedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "haloSavedCount": "{done} of {total} saved",
+  "@haloSavedCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "haloFilePercent": "Current file {percent}%",
+  "@haloFilePercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "haloWaitData": "Waiting for recorder data",
+  "haloWaitDevice": "Waiting for the recorder to reconnect",
+  "haloWaitEnd": "Waiting for recorder confirmation",
+  "haloResuming": "Resuming transfer",
+  "haloRetryNow": "Retry now",
+  "haloQueued": "Queued for transfer",
+  "haloDeviceDetails": "Device information",
+  "haloWakeTitle": "Wake your Halo",
+  "haloWakeHelp": "Hold the round recording button in the center for 2–3 seconds. A steady green light means Halo is ready. Keep it near your phone.",
+  "haloChargeTitle": "Charge your Halo",
+  "haloChargeHelp": "Plug the cable into the bottom of Halo. The green light flashes while charging. Unplug it before trying again.",
+  "haloShowButton": "Show the recording button",
+  "haloNoResponse": "No response? Check charging",
+  "haloConnectHelp": "Connection help",
+  "haloConnectLater": "Connect later",
+  "haloBound": "Halo is linked to another account",
+  "haloBoundHelp": "Unlink Halo from its original account before connecting again.",
+  "haloNotFound": "Halo wasn’t found",
+  "haloPreviewHelp": "Preview only. Devices and recordings are simulated in this tab.",
+  "haloOtherAccount": "Simulate a link to another account",
+  "haloDemoBattery": "Simulated battery level",
+  "haloDemoReconnect": "Reconnect simulated Halo",
+  "noteOverviewTab": "Note summary",
+  "noteTodoTab": "To-dos",
+  "noteAttachmentsTab": "Attachments",
+  "noteMoveTo": "Move to",
+  "noteStyle": "Style",
+  "noteTags": "Tags",
+  "noteAddTag": "Add tag",
+  "noteCurrentFolder": "Current folder",
+  "noteNoTodos": "No to-dos in this note.",
+  "noteNoAttachments": "No attachments yet.",
+  "noteAddAttachment": "Add attachment",
+  "noteLinkedEvent": "Linked meeting",
+  "noteChooseAttachment": "Choose a document or image.",
+  "noteLocalChecklist": "Completion is saved on this device.",
+  "noteAllSpeakers": "All speakers",
+  "noteSearchOriginal": "Search original text",
+  "noteSearchCleaned": "Search cleaned-up text",
+  "noteSearchEdited": "Search edited text",
+  "noteNoMatches": "No matching segments.",
+  "noteAllSegments": "No segments for this speaker.",
+  "noteRawHint": "As transcribed",
+  "noteCleanHint": "Less repetition, same source",
+  "noteEditedHint": "Includes your transcript edits",
+  "noteNoTags": "No tags yet.",
+  "noteSeek": "Seek in recording",
+  "noteChooseSpeaker": "Filter by speaker",
+  "noteRewrite": "Rewrite summary",
+  "noteMatchCount": "{count, plural, =1{1 matching segment} other{{count} matching segments}}",
+  "@noteMatchCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noteTodoCount": "{done} of {total} complete",
+  "@noteTodoCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "noteRewritePrompt": "Rewrite this summary more concisely, keeping its source facts.",
+  "noteShareTranscript": "Share transcript text",
+  "noteShareVariantHint": "The selected transcript can be shared as text.",
+  "noteLinkMeeting": "Link a meeting",
+  "noteNoMeetings": "No saved meetings.",
+  "noteUnlinkMeeting": "Remove meeting link",
+  "noteMoreOptions": "More options",
+  "noteUnavailable": "This note is no longer available.",
+  "selectHaloDevice": "Select device",
+  "haloChooseTitle": "Connect your device",
+  "haloChooseSubtitle": "Select a device to connect",
+  "haloPairedTitle": "Connection successful",
+  "haloPairedText": "Your Teno Halo is connected.",
+  "haloPairingBegin": "Get started",
+  "haloPairConnect": "Connect Teno Halo",
+  "haloConnectAction": "Connect",
+  "haloEstimate": "Estimated recording time",
+  "haloEstimateDemo": "Demo estimate",
+  "haloDeviceName": "Device name",
+  "haloMode": "Recording mode",
+  "haloGeneralMode": "General mode",
+  "haloFind": "Find recorder",
+  "haloFindHelp": "Check the device name and serial number on your Halo.",
+  "haloSimHomeTitle": "Personal recordings",
+  "haloSimHomeLabel": "Recorder preview · sample data",
+  "haloSimHomeAction": "Connect your Halo",
+  "haloSimEntry": "JWD connection simulator",
+  "haloLock": "Lock screen preview",
+  "haloIsland": "Dynamic Island preview",
+  "haloSystemPreview": "iOS appearance preview",
+  "haloShowProgress": "Open sync status",
+  "haloNoActiveTransfer": "No active transfer",
+  "personalAllFolders": "All folders",
+  "sourceFollowingAudio": "Follow",
+  "haloPreviewBound": "Recorder belongs to another account",
+  "noteStyleSheetTitle": "Choose summary style",
+  "haloScanningNow": "Scanning for recorders",
+  "haloMissingNow": "No recorders found",
+  "haloConnectingNow": "Connecting to recorder",
+  "haloTransferGroup": "Transfer",
+  "noteUnavailableHere": "Note unavailable",
+  "noteNewTagInput": "New tag",
+  "noteAddTagAction": "Add",
+  "haloSyncCurrent": "Syncing recordings from Halo · {index} of {total}",
+  "@haloSyncCurrent": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "haloSyncTally": "Completed {done} / {total}",
+  "@haloSyncTally": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "haloSyncQueueCount": "Recordings in this transfer ({count})",
+  "@haloSyncQueueCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "haloSyncDropped": "Connection lost · Sync continues after reconnection",
+  "haloSyncAwaitConnection": "Waiting to reconnect",
+  "haloSyncWaitingRow": "Awaiting reconnection",
+  "haloSyncChecking": "Checking…",
+  "haloSyncPercent": "Transferring {percent}%",
+  "@haloSyncPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "haloSyncDone": "Synced",
+  "haloSyncSequential": "Files sync in order. Each card original is cleared after it is verified and saved locally.",
+  "haloSyncPreviewSpeed": "{rate} KB/s (demo)",
+  "@haloSyncPreviewSpeed": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "haloDurationMinutes": "{minutes}m {seconds}s",
+  "@haloDurationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "haloDurationHours": "{hours}h {minutes}m {seconds}s",
+  "@haloDurationHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "String"
+      },
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "haloSystemComplete": "Transfer complete",
+  "haloSystemTransferring": "Transferring…",
+  "haloSystemFileCount": "{total} files from Halo · {done}/{total} complete",
+  "@haloSystemFileCount": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "done": {
+        "type": "int"
+      }
+    }
+  },
+  "haloSystemDesktop": "Phone home screen preview",
+  "haloSystemLockReturn": "Tap the transfer card to simulate unlocking and return to the app",
+  "haloSystemIslandReturn": "Tap the Dynamic Island to return to the app and view sync details",
+  "haloAddDevice": "Add device",
+  "haloSimulatorOutcome": "Connection result",
+  "haloSimulatorFound": "Device found",
+  "haloSimulatorMissing": "Device not found",
+  "haloSimulatorBound": "Linked to another account",
+  "haloSimulatorNormalPower": "Normal charge",
+  "haloSimulatorLowPower": "Low charge",
+  "haloSimulatorCharging": "Charging",
+  "haloSimulatorUnknownPower": "Estimate unavailable",
+  "haloSimulatorOffline": "Offline",
+  "homeSearchRecordings": "Search recordings",
+  "homeNoMatches": "No matching recordings",
+  "homeFolderCollapse": "Collapse folders",
+  "homeFoldersEmpty": "No folders yet",
+  "homeSearchAll": "Search all files",
+  "homeViewTags": "View tags",
+  "homeOpenTrash": "Open Trash to permanently delete this file.",
+  "homeNoTags": "No tags",
+  "haloPreviewSurface": "Preview surface",
+  "haloPreviewInApp": "In app",
+  "haloPreviewLock": "iOS lock screen",
+  "haloPreviewIsland": "iOS Dynamic Island",
+  "haloSimDisconnect": "Simulate disconnect",
+  "haloSimReconnect": "Simulate reconnection",
+  "haloSimRestart": "Restart demo",
+  "haloSyncPreviewInfo": "Local sample recordings and simulated iOS screens. Reconnection verifies previously received data and continues the transfer.",
+  "haloIdleCaption": "When powered off, hold the center recording button for 2–3 seconds",
+  "haloIdleNote": "Hold the round button in the center",
+  "haloPressCaption": "Keep holding until the device responds",
+  "haloPressNote": "Hold for about 2–3 seconds",
+  "haloReadyCaption": "A steady green light means the device is on standby",
+  "haloReadyNote": "If the light is already green, you can release the button",
+  "haloPrepareCaption": "If the device still does not respond, charge it first",
+  "haloPrepareNote": "Connect the charging cable directly below the Teno logo",
+  "haloInsertCaption": "Plug the charging cable into the bottom port",
+  "haloInsertNote": "Use a compatible 5 V charger",
+  "haloChargeCaption": "A flashing green light means the device is charging",
+  "haloChargeNote": "Unplug before using the device",
+  "haloUnplugCaption": "After charging, unplug the cable and try again",
+  "haloUnplugNote": "This shows how to unplug the cable at any charge level",
+  "haloResetCaption": "After unplugging, try turning the device on again",
+  "haloResetNote": "Hold the center recording button for 2–3 seconds",
+  "haloSearchPaused": "Connection paused",
+  "haloSearchFound": "Teno Halo found",
+  "haloSearchActive": "Searching for nearby devices…",
+  "haloSearchRestart": "Restart connection",
+  "haloSearchReopenFound": "View discovered device",
+  "haloSearchHelp": "Can’t find the device?",
+  "haloPlayGuide": "Play animation",
+  "haloPauseGuide": "Pause animation",
+  "haloReplayGuide": "Replay animation",
+  "haloPairingProgress": "Connecting…",
+  "haloMissingStandby": "Make sure the green standby light is steady and place the device near your phone.",
+  "haloMissingCharge": "If the device won’t turn on, charge it first. Unplug before use.",
+  "haloTryAgain": "Try again",
+  "haloConnectedGeneral": "Device connected · General mode",
+  "haloAccountBinding": "Account binding",
+  "haloBoundExplain": "This device can’t connect to this account yet. Unlink it using the original account, then come back to connect.",
+  "haloUnbindQuestion": "How do I unlink the device?",
+  "haloUnbindExplain": "Sign in with the account linked to this device. Unlink it there, then switch back to this account and connect.",
+  "haloUnbindPending": "The exact steps are pending confirmation. This demo does not unlink the device.",
+  "haloAcknowledged": "Got it",
+  "haloWelcomeReady": "You can start using it now.",
+  "haloDevicePersonal": "Personal",
+  "haloBatteryLevel": "Battery level",
+  "haloDisconnectOrUnlink": "Disconnect or unlink device",
+  "haloRuntimeOffline": "Estimated recording time: reconnect to view",
+  "haloRuntimeNormal": "Estimated recording time: about 6 hours",
+  "haloRuntimeLow": "Estimated recording time: about 30 minutes",
+  "haloRuntimeCharging": "Estimated recording time: charging",
+  "haloRuntimeUnknown": "Estimated recording time: currently unavailable",
+  "haloBatteryOfflineHint": "The device is disconnected. Battery and runtime will update after reconnecting.",
+  "haloBatteryNormalHint": "Estimated in general mode. Actual recording time varies with usage.",
+  "haloBatteryLowHint": "Battery is low. Charge the device before a long recording.",
+  "haloBatteryChargingHint": "Unplug before use. The recording-time estimate will update after unplugging.",
+  "haloBatteryUnknownHint": "A reliable runtime estimate is unavailable. You can still see the current battery level.",
+  "haloRuntimeDemo": "Runtime figures are demo estimates and have not been measured on Halo.",
+  "haloTransferHeading": "Transfer to the app",
+  "haloPrivacyAndSecurity": "Privacy and security",
+  "haloDeviceDemoData": "Battery, serial number and version are demo values. Open a setting to see what has been verified.",
+  "haloBatteryMode": "Estimation mode",
+  "haloBatteryCalibration": "The percentage and recording time are examples. Final estimates require calibration on measured Halo hardware and do not guarantee a recording duration.",
+  "haloVersionNow": "Current version",
+  "haloVersionDemo": " (demo)",
+  "haloFirmwarePending": "Update procedure pending verification",
+  "haloFirmwareProcess": "Version checks, upgrade conditions and recovery from a failed update still need verification with the supplier.",
+  "haloFirmwareLocal": "This page does not check, download or install firmware. An unchecked version is never marked as up to date.",
+  "haloSettingVerified": "Entry verified · Next steps pending verification",
+  "haloFindEvidence": "The reference shows Find under Privacy and security without opening it.",
+  "haloDisconnectEvidence": "The reference shows one entry at the bottom without opening any further options.",
+  "haloFindBoundary": "The supported Halo finding methods and their requirements still need verification, including sound, vibration, location and system finding networks.",
+  "haloDisconnectBoundary": "Temporarily disconnecting and unlinking an account are separate actions. The options, confirmation and effect on unsynced recordings still need verification.",
+  "haloFindLocal": "This screen does not activate the device, read a location or simulate a successful search.",
+  "haloDisconnectLocal": "This screen does not disconnect or unlink a device, delete recordings or simulate completion.",
+  "haloBackToDetails": "Return to device details",
+  "notebook95e9428650b4": "Add a file or photo",
+  "notebookf4463a178555": "Choose a file or photo",
+  "notebookeb7eb7a8196c": "Choose file",
+  "notebook7c350a73a14c": "Choose the meeting for this note",
+  "notebook4e618f42ac1e": "Collapse answer",
+  "notebook582da7eca10d": "Concise points",
+  "notebookd435d442a967": "Copy note summary",
+  "notebook7eee33430243": "Copy summary",
+  "notebooke8e908b8b9c0": "Could not save tag",
+  "notebookde039b9a9453": "Custom templates",
+  "notebookc7874aaa0fab": "Display name",
+  "notebook9ce00474bace": "Enter tag name",
+  "notebook33504effc8b8": "Export note · TXT",
+  "notebookb701819a21b2": "Filter the transcript by speaker.",
+  "notebook3988447fd30c": "Give me the highlights…",
+  "notebookcf1e2608ed6f": "Meeting source",
+  "notebook9fb4b09842fa": "No linked meeting",
+  "notebook6aa90334dab6": "Note body",
+  "notebook569ac075dcd4": "Recording actions",
+  "notebooka4be29f8457d": "Regenerate summary",
+  "notebook9926c61c8ae4": "Search styles",
+  "notebook034e1e68c0e8": "Select meeting source",
+  "notebookc2dedfe4d5ad": "Summary rewritten",
+  "notebook969021dcd308": "Tap a timestamp to seek to that segment",
+  "notebook73f146836d06": "This display name is saved on this device.",
+  "notebook0ba83cb8e8ae": "Your question",
+  "notebooka16a4eda7cb2": "Answer",
+  "notebook0fcc6594fca6": "Remove attachment",
+  "notebook3d08ced31bd8": "Move this file to Trash?",
+  "notebooke172754c14c8": "Remove this attachment from the recording?",
+  "recordingRowMore": "More",
+  "notebookSend": "Send",
+  "homeRowOpen": "Open",
+  "notebookc614ba7c453c": "Auto",
+  "notebooke296ede24dcd": "Summary rewrite",
+  "notebookc98fccc5243a": "Recording playback",
+  "notebook298c39056151": "Playing",
+  "sourceNameSpeakerAction": "Name this speaker",
+  "notebook07cfdc2d32a8": "Choose how to organize this summary.",
+  "notebook41fb96cc1e79": "Your previous version stays in Version history.",
+  "notebookc4660ba5a177": "Meeting recap",
+  "notebook54af414a0eba": "How should this summary be organized?",
+  "notebook3ea4aa42b599": "Saved templates are available for other recordings.",
+  "notebookf73892470aee": "These tags apply to the recording and its notes.",
+  "notebookf50992971748": "Selected files appear in Attachments.",
+  "notebooke61880f0a903": "Move to a folder",
+  "copySummaryField": "Summary to copy",
+  "copyTranscriptField": "Transcript to copy",
+  "copyPermissionHint": "If your browser blocks clipboard access, select the text above to copy it.",
+  "notebook26bfbd5c83f9": "No file selected",
+  "notebook748f8e98c1c8": "Keeps speech, repetition and original phrasing",
+  "notebook36ee6ea4d531": "Less repetition and clearer paragraphs, with the original timestamps"
 }

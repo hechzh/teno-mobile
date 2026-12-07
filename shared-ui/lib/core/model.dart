@@ -7,6 +7,8 @@ import 'package:flutter/widgets.dart';
 
 import '../platform/runtime.g.dart';
 
+part 'recorder_sync_batch.dart';
+
 typedef Json = Map<String, dynamic>;
 
 Json object(Object? value) =>
@@ -105,6 +107,7 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
     if (_disposed || runtime?.session.scope != owner) return false;
     _workspaceOwner = owner;
     _workspace = id;
+    recorderBatch.expandedFolder = null;
     return true;
   }
 
@@ -146,6 +149,15 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
   Timer? _processingTimer;
   bool _disposed = false;
   bool get signedIn => runtime?.session.signedIn ?? false;
+  final recorderBatch = RecorderSyncBatch();
+  void toggleRecorderBatch() {
+    final folder = workspaceFolder ?? '';
+    recorderBatch.expandedFolder = recorderBatch.expandedFolder == folder
+        ? null
+        : folder;
+    notifyListeners();
+  }
+
   List<Json> get drafts => runtime == null ? [] : jsonRows(runtime!.draftsJson);
   bool get syncingRecorder {
     final device = runtime?.device;
@@ -166,6 +178,7 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
   int get recorderHomeRequest => _recorderHomeRequest;
 
   void showRecorderSyncOnHome() {
+    recorderBatch.expandedFolder = null;
     _recorderHomeRequest++;
     notifyListeners();
   }
@@ -269,6 +282,9 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
       personalCore = false;
     }
     runtime = state;
+    if (!webExperience || simulatesRecorder) {
+      recorderBatch.update(state, workspaceFolder ?? '', syncingRecorder);
+    }
     notifyListeners();
     if (accountChanged ||
         previous?.session.signedIn != state.session.signedIn) {
@@ -281,7 +297,7 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
   Future<Json> api(String method, String path, [Json? body]) async {
     final generating =
         method == 'POST' &&
-        (path.endsWith('/notes') ||
+        ((path.startsWith('/api/v1/recordings/') && path.endsWith('/notes')) ||
             path == '/api/v1/notes/generate' ||
             (path.startsWith('/api/v1/notes/') &&
                 path.endsWith('/regenerate')));
@@ -399,7 +415,8 @@ class TenoModel extends ChangeNotifier implements RuntimeEvents {
   static String friendly(Object error) {
     if (error is PlatformException) {
       final stable = switch (error.code.toUpperCase()) {
-        'INVALID_CREDENTIALS' => 'Invalid username or password. Check your Teno account and try again.',
+        'INVALID_CREDENTIALS' =>
+          'Invalid username or password. Check your Teno account and try again.',
         'UNAUTHORIZED' ||
         'AUTH_EXPIRED' ||
         'HTTP_401' => 'Your session expired. Sign in again.',

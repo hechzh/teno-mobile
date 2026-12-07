@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../core/model.dart';
 import '../ui/widgets.dart';
 import '../ui/personal_widgets.dart';
+import '../ui/prototype_icon.dart';
+import 'recording_sheet.dart';
 import 'routes/personal_library.dart';
 import 'routes/personal_notes.dart';
 import 'routes/personal_recording.dart';
@@ -53,6 +55,14 @@ Future<void> openPersonalItem(
       folderId: text(item['id']),
       workspaceId: workspaceId,
     ),
+    'note'
+        when match?['revision'] == null &&
+            text(item['recording_id']).isNotEmpty =>
+      PersonalRecordingPage(
+        model,
+        text(item['recording_id']),
+        initialNoteId: text(item['id']),
+      ),
     'note' => PersonalNotePage(
       model,
       text(item['id']),
@@ -73,36 +83,90 @@ Future<void> openPersonalItem(
 
 Future<String?> choosePersonalFolder(
   BuildContext context,
-  TenoModel model,
-) async {
-  final folders = await model.list('/api/v1/folders?limit=200');
+  TenoModel model, {
+  String? currentFolderId,
+}) async {
+  final scope = model.runtime?.session.scope;
+  final folders = <Json>[];
+  for (var offset = 0; ; offset += 200) {
+    final page = await model.list(
+      offset == 0
+          ? '/api/v1/folders?limit=200'
+          : '/api/v1/folders?limit=200&offset=$offset',
+    );
+    if (!context.mounted || model.runtime?.session.scope != scope) return null;
+    folders.addAll(page);
+    if (page.length < 200) break;
+  }
   if (!context.mounted) return null;
-  return showModalBottomSheet<String>(
-    context: context,
-    builder: (sheet) => SafeArea(
-      child: ListView(
+  final destinations = [
+    <String, dynamic>{'id': ''},
+    ...folders,
+  ];
+  final current = destinations
+      .where((f) => f['id'] == currentFolderId)
+      .firstOrNull;
+  String name(Json folder) => folder['id'] == ''
+      ? ui(context, 'My files')
+      : text(object(folder['data'])['title'] ?? folder['title']);
+  return showRecordingSheet<String>(
+    context,
+    title: 'Move to a folder',
+    layout: RecordingSheetLayout.form,
+    scrollBody: false,
+    builder: (sheet) {
+      final offset = current == null ? 0 : 1;
+      return ListView.builder(
         shrinkWrap: true,
-        padding: const EdgeInsets.all(20),
-        children: [
-          heading('Move to folder'),
-          ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: const UiText('My files'),
-            onTap: () => Navigator.pop(sheet, ''),
-          ),
-          for (final folder in folders)
-            ListTile(
-              leading: Icon(
-                object(folder['data'])['workspace_root'] == true
-                    ? Icons.layers_outlined
-                    : Icons.folder_outlined,
+        primary: false,
+        itemCount: destinations.length + offset,
+        itemBuilder: (_, index) {
+          if (offset != 0 && index == 0) {
+            final separator = Localizations.localeOf(sheet).languageCode == 'zh'
+                ? '：'
+                : ': ';
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                '${ui(sheet, 'Current folder')}$separator${name(current!)}',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.7,
+                  color: Theme.of(sheet).colorScheme.onSurfaceVariant,
+                ),
               ),
-              title: Text(text(object(folder['data'])['title'])),
-              onTap: () => Navigator.pop(sheet, text(folder['id'])),
-            ),
-        ],
-      ),
-    ),
+            );
+          }
+          final folder = destinations[index - offset];
+          final selected = folder['id'] == currentFolderId;
+          return Column(
+            children: [
+              ListTile(
+                selected: selected,
+                selectedColor: Theme.of(sheet).colorScheme.onSurface,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                minTileHeight: 55,
+                minLeadingWidth: 16,
+                horizontalTitleGap: 12,
+                leading: PrototypeIcon(
+                  object(folder['data'])['workspace_root'] == true
+                      ? 'folder-tree'
+                      : 'folder',
+                  size: 16,
+                ),
+                title: Text(name(folder), style: const TextStyle(fontSize: 15)),
+                trailing: PrototypeIcon(
+                  selected ? 'check' : 'chevron-right',
+                  size: 16,
+                ),
+                onTap: () => Navigator.pop(sheet, text(folder['id'])),
+              ),
+              const Divider(height: 1),
+            ],
+          );
+        },
+      );
+    },
   );
 }
 
@@ -111,9 +175,10 @@ Future<void> personalExport(
   TenoModel model,
   Json item, {
   String? noteId,
+  String? initialContent,
 }) async {
-  String content = 'note';
-  if (item['type'] == 'recording') {
+  String content = initialContent ?? 'note';
+  if (initialContent == null && item['type'] == 'recording') {
     final value = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(
@@ -206,6 +271,10 @@ class _PersonalExportPageState extends State<PersonalExportPage> {
         onPressed: () => perform(context, () async {
           final path =
               '/api/v1/personal/exports/${widget.item['type']}/${widget.item['id']}?content=$content&format=$format&timestamps=$timestamps&speakers=$speakers&highlights=$highlights&cover=$cover' +
+              (content == 'transcript' &&
+                      widget.item['transcript_variant'] != null
+                  ? '&variant=${widget.item['transcript_variant']}'
+                  : '') +
               (widget.noteId == null ? '' : '&note_id=${widget.noteId}') +
               (widget.item['note_revision'] == null
                   ? ''
@@ -387,7 +456,18 @@ class _PersonalSharePageState extends State<PersonalSharePage> {
                   controlAffinity: ListTileControlAffinity.trailing,
                   title: const UiText('Transcript'),
                   value: draftTranscript,
-                  onChanged: (v) => change(() => draftTranscript = v!),
+                  subtitle:
+                      widget.item['transcript_variant'] != null &&
+                          widget.item['transcript_variant'] != 'edited'
+                      ? const UiText(
+                          'The selected transcript can be shared as text.',
+                        )
+                      : null,
+                  onChanged:
+                      widget.item['transcript_variant'] != null &&
+                          widget.item['transcript_variant'] != 'edited'
+                      ? null
+                      : (v) => change(() => draftTranscript = v!),
                 ),
                 CheckboxListTile(
                   controlAffinity: ListTileControlAffinity.trailing,

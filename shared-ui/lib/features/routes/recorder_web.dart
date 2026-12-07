@@ -3,21 +3,24 @@ import 'package:flutter/material.dart';
 
 import '../../core/model.dart';
 import '../../ui/deferred_content.dart';
-import '../note_halo.dart';
+import '../note_halo.dart' deferred as halo;
 import '../recorder.dart' deferred as device;
 
 Widget DevicePage(
   TenoModel model, {
   Key? key,
   String selectedHardwareId = '',
-}) => model.simulatesRecorder
-    ? DeferredContent(
-        key: key,
-        load: device.loadLibrary,
-        builder: (_) =>
-            device.DevicePage(model, selectedHardwareId: selectedHardwareId),
-      )
-    : RecorderProductPage(key: key, model: model);
+  bool chooseDevice = false,
+  bool beginPairing = false,
+}) => DeferredContent(
+  key: key,
+  load: halo.loadLibrary,
+  builder: (_) => halo.HaloDevicePage(
+    model,
+    chooseDevice: chooseDevice,
+    beginPairing: beginPairing,
+  ),
+);
 
 Future<void> showRecorder(BuildContext context, TenoModel model) async {
   if (!model.simulatesRecorder)
@@ -33,10 +36,14 @@ Future<void> requestRecording(BuildContext context, TenoModel model) async {
   if (context.mounted) await device.requestRecording(context, model);
 }
 
-Widget RecorderTransferStatus(TenoModel model) => model.simulatesRecorder
+Widget RecorderTransferStatus(TenoModel model, {bool showRecordings = false}) =>
+    model.simulatesRecorder
     ? DeferredContent(
         load: device.loadLibrary,
-        builder: (_) => device.RecorderTransferStatus(model),
+        builder: (_) => device.RecorderTransferStatus(
+          model,
+          showRecordings: showRecordings,
+        ),
       )
     : const SizedBox.shrink();
 

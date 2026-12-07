@@ -11,6 +11,7 @@ Widget PersonalRecordingPage(
   Key? key,
   int? seekMs,
   bool transcriptOnly = false,
+  String? initialNoteId,
 }) => DeferredContent(
   key: key,
   load: page.loadLibrary,
@@ -19,5 +20,6 @@ Widget PersonalRecordingPage(
     id,
     seekMs: seekMs,
     transcriptOnly: transcriptOnly,
+    initialNoteId: initialNoteId,
   ),
 );

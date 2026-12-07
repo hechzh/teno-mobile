@@ -1547,7 +1547,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Switch to Edited text to make changes. The original stays unchanged.';
 
   @override
-  String get label5f905992d185 => 'Sync recordings to this phone';
+  String get label5f905992d185 => 'Transfer to Teno';
 
   @override
   String get label7b905ed0eaf2 => 'Template name';
@@ -3702,4 +3702,886 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get recorderLocalVerifyFailed =>
       'Could not verify the saved recording.';
+
+  @override
+  String haloSyncedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Synced $count recordings',
+      one: 'Synced 1 recording',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String haloSavedCount(int done, int total) {
+    return '$done of $total saved';
+  }
+
+  @override
+  String haloFilePercent(int percent) {
+    return 'Current file $percent%';
+  }
+
+  @override
+  String get haloWaitData => 'Waiting for recorder data';
+
+  @override
+  String get haloWaitDevice => 'Waiting for the recorder to reconnect';
+
+  @override
+  String get haloWaitEnd => 'Waiting for recorder confirmation';
+
+  @override
+  String get haloResuming => 'Resuming transfer';
+
+  @override
+  String get haloRetryNow => 'Retry now';
+
+  @override
+  String get haloQueued => 'Queued for transfer';
+
+  @override
+  String get haloDeviceDetails => 'Device information';
+
+  @override
+  String get haloWakeTitle => 'Wake your Halo';
+
+  @override
+  String get haloWakeHelp =>
+      'Hold the round recording button in the center for 2–3 seconds. A steady green light means Halo is ready. Keep it near your phone.';
+
+  @override
+  String get haloChargeTitle => 'Charge your Halo';
+
+  @override
+  String get haloChargeHelp =>
+      'Plug the cable into the bottom of Halo. The green light flashes while charging. Unplug it before trying again.';
+
+  @override
+  String get haloShowButton => 'Show the recording button';
+
+  @override
+  String get haloNoResponse => 'No response? Check charging';
+
+  @override
+  String get haloConnectHelp => 'Connection help';
+
+  @override
+  String get haloConnectLater => 'Connect later';
+
+  @override
+  String get haloBound => 'Halo is linked to another account';
+
+  @override
+  String get haloBoundHelp =>
+      'Unlink Halo from its original account before connecting again.';
+
+  @override
+  String get haloNotFound => 'Halo wasn’t found';
+
+  @override
+  String get haloPreviewHelp =>
+      'Preview only. Devices and recordings are simulated in this tab.';
+
+  @override
+  String get haloOtherAccount => 'Simulate a link to another account';
+
+  @override
+  String get haloDemoBattery => 'Simulated battery level';
+
+  @override
+  String get haloDemoReconnect => 'Reconnect simulated Halo';
+
+  @override
+  String get noteOverviewTab => 'Note summary';
+
+  @override
+  String get noteTodoTab => 'To-dos';
+
+  @override
+  String get noteAttachmentsTab => 'Attachments';
+
+  @override
+  String get noteMoveTo => 'Move to';
+
+  @override
+  String get noteStyle => 'Style';
+
+  @override
+  String get noteTags => 'Tags';
+
+  @override
+  String get noteAddTag => 'Add tag';
+
+  @override
+  String get noteCurrentFolder => 'Current folder';
+
+  @override
+  String get noteNoTodos => 'No to-dos in this note.';
+
+  @override
+  String get noteNoAttachments => 'No attachments yet.';
+
+  @override
+  String get noteAddAttachment => 'Add attachment';
+
+  @override
+  String get noteLinkedEvent => 'Linked meeting';
+
+  @override
+  String get noteChooseAttachment => 'Choose a document or image.';
+
+  @override
+  String get noteLocalChecklist => 'Completion is saved on this device.';
+
+  @override
+  String get noteAllSpeakers => 'All speakers';
+
+  @override
+  String get noteSearchOriginal => 'Search original text';
+
+  @override
+  String get noteSearchCleaned => 'Search cleaned-up text';
+
+  @override
+  String get noteSearchEdited => 'Search edited text';
+
+  @override
+  String get noteNoMatches => 'No matching segments.';
+
+  @override
+  String get noteAllSegments => 'No segments for this speaker.';
+
+  @override
+  String get noteRawHint => 'As transcribed';
+
+  @override
+  String get noteCleanHint => 'Less repetition, same source';
+
+  @override
+  String get noteEditedHint => 'Includes your transcript edits';
+
+  @override
+  String get noteNoTags => 'No tags yet.';
+
+  @override
+  String get noteSeek => 'Seek in recording';
+
+  @override
+  String get noteChooseSpeaker => 'Filter by speaker';
+
+  @override
+  String get noteRewrite => 'Rewrite summary';
+
+  @override
+  String noteMatchCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count matching segments',
+      one: '1 matching segment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noteTodoCount(int done, int total) {
+    return '$done of $total complete';
+  }
+
+  @override
+  String get noteRewritePrompt =>
+      'Rewrite this summary more concisely, keeping its source facts.';
+
+  @override
+  String get noteShareTranscript => 'Share transcript text';
+
+  @override
+  String get noteShareVariantHint =>
+      'The selected transcript can be shared as text.';
+
+  @override
+  String get noteLinkMeeting => 'Link a meeting';
+
+  @override
+  String get noteNoMeetings => 'No saved meetings.';
+
+  @override
+  String get noteUnlinkMeeting => 'Remove meeting link';
+
+  @override
+  String get noteMoreOptions => 'More options';
+
+  @override
+  String get noteUnavailable => 'This note is no longer available.';
+
+  @override
+  String get selectHaloDevice => 'Select device';
+
+  @override
+  String get haloChooseTitle => 'Connect your device';
+
+  @override
+  String get haloChooseSubtitle => 'Select a device to connect';
+
+  @override
+  String get haloPairedTitle => 'Connection successful';
+
+  @override
+  String get haloPairedText => 'Your Teno Halo is connected.';
+
+  @override
+  String get haloPairingBegin => 'Get started';
+
+  @override
+  String get haloPairConnect => 'Connect Teno Halo';
+
+  @override
+  String get haloConnectAction => 'Connect';
+
+  @override
+  String get haloEstimate => 'Estimated recording time';
+
+  @override
+  String get haloEstimateDemo => 'Demo estimate';
+
+  @override
+  String get haloDeviceName => 'Device name';
+
+  @override
+  String get haloMode => 'Recording mode';
+
+  @override
+  String get haloGeneralMode => 'General mode';
+
+  @override
+  String get haloFind => 'Find recorder';
+
+  @override
+  String get haloFindHelp =>
+      'Check the device name and serial number on your Halo.';
+
+  @override
+  String get haloSimHomeTitle => 'Personal recordings';
+
+  @override
+  String get haloSimHomeLabel => 'Recorder preview · sample data';
+
+  @override
+  String get haloSimHomeAction => 'Connect your Halo';
+
+  @override
+  String get haloSimEntry => 'JWD connection simulator';
+
+  @override
+  String get haloLock => 'Lock screen preview';
+
+  @override
+  String get haloIsland => 'Dynamic Island preview';
+
+  @override
+  String get haloSystemPreview => 'iOS appearance preview';
+
+  @override
+  String get haloShowProgress => 'Open sync status';
+
+  @override
+  String get haloNoActiveTransfer => 'No active transfer';
+
+  @override
+  String get personalAllFolders => 'All folders';
+
+  @override
+  String get sourceFollowingAudio => 'Follow';
+
+  @override
+  String get haloPreviewBound => 'Recorder belongs to another account';
+
+  @override
+  String get noteStyleSheetTitle => 'Choose summary style';
+
+  @override
+  String get haloScanningNow => 'Scanning for recorders';
+
+  @override
+  String get haloMissingNow => 'No recorders found';
+
+  @override
+  String get haloConnectingNow => 'Connecting to recorder';
+
+  @override
+  String get haloTransferGroup => 'Transfer';
+
+  @override
+  String get noteUnavailableHere => 'Note unavailable';
+
+  @override
+  String get noteNewTagInput => 'New tag';
+
+  @override
+  String get noteAddTagAction => 'Add';
+
+  @override
+  String haloSyncCurrent(int index, int total) {
+    return 'Syncing recordings from Halo · $index of $total';
+  }
+
+  @override
+  String haloSyncTally(int done, int total) {
+    return 'Completed $done / $total';
+  }
+
+  @override
+  String haloSyncQueueCount(int count) {
+    return 'Recordings in this transfer ($count)';
+  }
+
+  @override
+  String get haloSyncDropped =>
+      'Connection lost · Sync continues after reconnection';
+
+  @override
+  String get haloSyncAwaitConnection => 'Waiting to reconnect';
+
+  @override
+  String get haloSyncWaitingRow => 'Awaiting reconnection';
+
+  @override
+  String get haloSyncChecking => 'Checking…';
+
+  @override
+  String haloSyncPercent(int percent) {
+    return 'Transferring $percent%';
+  }
+
+  @override
+  String get haloSyncDone => 'Synced';
+
+  @override
+  String get haloSyncSequential =>
+      'Files sync in order. Each card original is cleared after it is verified and saved locally.';
+
+  @override
+  String haloSyncPreviewSpeed(String rate) {
+    return '$rate KB/s (demo)';
+  }
+
+  @override
+  String haloDurationMinutes(int minutes, String seconds) {
+    return '${minutes}m ${seconds}s';
+  }
+
+  @override
+  String haloDurationHours(int hours, String minutes, String seconds) {
+    return '${hours}h ${minutes}m ${seconds}s';
+  }
+
+  @override
+  String get haloSystemComplete => 'Transfer complete';
+
+  @override
+  String get haloSystemTransferring => 'Transferring…';
+
+  @override
+  String haloSystemFileCount(int total, int done) {
+    return '$total files from Halo · $done/$total complete';
+  }
+
+  @override
+  String get haloSystemDesktop => 'Phone home screen preview';
+
+  @override
+  String get haloSystemLockReturn =>
+      'Tap the transfer card to simulate unlocking and return to the app';
+
+  @override
+  String get haloSystemIslandReturn =>
+      'Tap the Dynamic Island to return to the app and view sync details';
+
+  @override
+  String get haloAddDevice => 'Add device';
+
+  @override
+  String get haloSimulatorOutcome => 'Connection result';
+
+  @override
+  String get haloSimulatorFound => 'Device found';
+
+  @override
+  String get haloSimulatorMissing => 'Device not found';
+
+  @override
+  String get haloSimulatorBound => 'Linked to another account';
+
+  @override
+  String get haloSimulatorNormalPower => 'Normal charge';
+
+  @override
+  String get haloSimulatorLowPower => 'Low charge';
+
+  @override
+  String get haloSimulatorCharging => 'Charging';
+
+  @override
+  String get haloSimulatorUnknownPower => 'Estimate unavailable';
+
+  @override
+  String get haloSimulatorOffline => 'Offline';
+
+  @override
+  String get homeSearchRecordings => 'Search recordings';
+
+  @override
+  String get homeNoMatches => 'No matching recordings';
+
+  @override
+  String get homeFolderCollapse => 'Collapse folders';
+
+  @override
+  String get homeFoldersEmpty => 'No folders yet';
+
+  @override
+  String get homeSearchAll => 'Search all files';
+
+  @override
+  String get homeViewTags => 'View tags';
+
+  @override
+  String get homeOpenTrash => 'Open Trash to permanently delete this file.';
+
+  @override
+  String get homeNoTags => 'No tags';
+
+  @override
+  String get haloPreviewSurface => 'Preview surface';
+
+  @override
+  String get haloPreviewInApp => 'In app';
+
+  @override
+  String get haloPreviewLock => 'iOS lock screen';
+
+  @override
+  String get haloPreviewIsland => 'iOS Dynamic Island';
+
+  @override
+  String get haloSimDisconnect => 'Simulate disconnect';
+
+  @override
+  String get haloSimReconnect => 'Simulate reconnection';
+
+  @override
+  String get haloSimRestart => 'Restart demo';
+
+  @override
+  String get haloSyncPreviewInfo =>
+      'Local sample recordings and simulated iOS screens. Reconnection verifies previously received data and continues the transfer.';
+
+  @override
+  String get haloIdleCaption =>
+      'When powered off, hold the center recording button for 2–3 seconds';
+
+  @override
+  String get haloIdleNote => 'Hold the round button in the center';
+
+  @override
+  String get haloPressCaption => 'Keep holding until the device responds';
+
+  @override
+  String get haloPressNote => 'Hold for about 2–3 seconds';
+
+  @override
+  String get haloReadyCaption =>
+      'A steady green light means the device is on standby';
+
+  @override
+  String get haloReadyNote =>
+      'If the light is already green, you can release the button';
+
+  @override
+  String get haloPrepareCaption =>
+      'If the device still does not respond, charge it first';
+
+  @override
+  String get haloPrepareNote =>
+      'Connect the charging cable directly below the Teno logo';
+
+  @override
+  String get haloInsertCaption =>
+      'Plug the charging cable into the bottom port';
+
+  @override
+  String get haloInsertNote => 'Use a compatible 5 V charger';
+
+  @override
+  String get haloChargeCaption =>
+      'A flashing green light means the device is charging';
+
+  @override
+  String get haloChargeNote => 'Unplug before using the device';
+
+  @override
+  String get haloUnplugCaption =>
+      'After charging, unplug the cable and try again';
+
+  @override
+  String get haloUnplugNote =>
+      'This shows how to unplug the cable at any charge level';
+
+  @override
+  String get haloResetCaption =>
+      'After unplugging, try turning the device on again';
+
+  @override
+  String get haloResetNote =>
+      'Hold the center recording button for 2–3 seconds';
+
+  @override
+  String get haloSearchPaused => 'Connection paused';
+
+  @override
+  String get haloSearchFound => 'Teno Halo found';
+
+  @override
+  String get haloSearchActive => 'Searching for nearby devices…';
+
+  @override
+  String get haloSearchRestart => 'Restart connection';
+
+  @override
+  String get haloSearchReopenFound => 'View discovered device';
+
+  @override
+  String get haloSearchHelp => 'Can’t find the device?';
+
+  @override
+  String get haloPlayGuide => 'Play animation';
+
+  @override
+  String get haloPauseGuide => 'Pause animation';
+
+  @override
+  String get haloReplayGuide => 'Replay animation';
+
+  @override
+  String get haloPairingProgress => 'Connecting…';
+
+  @override
+  String get haloMissingStandby =>
+      'Make sure the green standby light is steady and place the device near your phone.';
+
+  @override
+  String get haloMissingCharge =>
+      'If the device won’t turn on, charge it first. Unplug before use.';
+
+  @override
+  String get haloTryAgain => 'Try again';
+
+  @override
+  String get haloConnectedGeneral => 'Device connected · General mode';
+
+  @override
+  String get haloAccountBinding => 'Account binding';
+
+  @override
+  String get haloBoundExplain =>
+      'This device can’t connect to this account yet. Unlink it using the original account, then come back to connect.';
+
+  @override
+  String get haloUnbindQuestion => 'How do I unlink the device?';
+
+  @override
+  String get haloUnbindExplain =>
+      'Sign in with the account linked to this device. Unlink it there, then switch back to this account and connect.';
+
+  @override
+  String get haloUnbindPending =>
+      'The exact steps are pending confirmation. This demo does not unlink the device.';
+
+  @override
+  String get haloAcknowledged => 'Got it';
+
+  @override
+  String get haloWelcomeReady => 'You can start using it now.';
+
+  @override
+  String get haloDevicePersonal => 'Personal';
+
+  @override
+  String get haloBatteryLevel => 'Battery level';
+
+  @override
+  String get haloDisconnectOrUnlink => 'Disconnect or unlink device';
+
+  @override
+  String get haloRuntimeOffline =>
+      'Estimated recording time: reconnect to view';
+
+  @override
+  String get haloRuntimeNormal => 'Estimated recording time: about 6 hours';
+
+  @override
+  String get haloRuntimeLow => 'Estimated recording time: about 30 minutes';
+
+  @override
+  String get haloRuntimeCharging => 'Estimated recording time: charging';
+
+  @override
+  String get haloRuntimeUnknown =>
+      'Estimated recording time: currently unavailable';
+
+  @override
+  String get haloBatteryOfflineHint =>
+      'The device is disconnected. Battery and runtime will update after reconnecting.';
+
+  @override
+  String get haloBatteryNormalHint =>
+      'Estimated in general mode. Actual recording time varies with usage.';
+
+  @override
+  String get haloBatteryLowHint =>
+      'Battery is low. Charge the device before a long recording.';
+
+  @override
+  String get haloBatteryChargingHint =>
+      'Unplug before use. The recording-time estimate will update after unplugging.';
+
+  @override
+  String get haloBatteryUnknownHint =>
+      'A reliable runtime estimate is unavailable. You can still see the current battery level.';
+
+  @override
+  String get haloRuntimeDemo =>
+      'Runtime figures are demo estimates and have not been measured on Halo.';
+
+  @override
+  String get haloTransferHeading => 'Transfer to the app';
+
+  @override
+  String get haloPrivacyAndSecurity => 'Privacy and security';
+
+  @override
+  String get haloDeviceDemoData =>
+      'Battery, serial number and version are demo values. Open a setting to see what has been verified.';
+
+  @override
+  String get haloBatteryMode => 'Estimation mode';
+
+  @override
+  String get haloBatteryCalibration =>
+      'The percentage and recording time are examples. Final estimates require calibration on measured Halo hardware and do not guarantee a recording duration.';
+
+  @override
+  String get haloVersionNow => 'Current version';
+
+  @override
+  String get haloVersionDemo => ' (demo)';
+
+  @override
+  String get haloFirmwarePending => 'Update procedure pending verification';
+
+  @override
+  String get haloFirmwareProcess =>
+      'Version checks, upgrade conditions and recovery from a failed update still need verification with the supplier.';
+
+  @override
+  String get haloFirmwareLocal =>
+      'This page does not check, download or install firmware. An unchecked version is never marked as up to date.';
+
+  @override
+  String get haloSettingVerified =>
+      'Entry verified · Next steps pending verification';
+
+  @override
+  String get haloFindEvidence =>
+      'The reference shows Find under Privacy and security without opening it.';
+
+  @override
+  String get haloDisconnectEvidence =>
+      'The reference shows one entry at the bottom without opening any further options.';
+
+  @override
+  String get haloFindBoundary =>
+      'The supported Halo finding methods and their requirements still need verification, including sound, vibration, location and system finding networks.';
+
+  @override
+  String get haloDisconnectBoundary =>
+      'Temporarily disconnecting and unlinking an account are separate actions. The options, confirmation and effect on unsynced recordings still need verification.';
+
+  @override
+  String get haloFindLocal =>
+      'This screen does not activate the device, read a location or simulate a successful search.';
+
+  @override
+  String get haloDisconnectLocal =>
+      'This screen does not disconnect or unlink a device, delete recordings or simulate completion.';
+
+  @override
+  String get haloBackToDetails => 'Return to device details';
+
+  @override
+  String get notebook95e9428650b4 => 'Add a file or photo';
+
+  @override
+  String get notebookf4463a178555 => 'Choose a file or photo';
+
+  @override
+  String get notebookeb7eb7a8196c => 'Choose file';
+
+  @override
+  String get notebook7c350a73a14c => 'Choose the meeting for this note';
+
+  @override
+  String get notebook4e618f42ac1e => 'Collapse answer';
+
+  @override
+  String get notebook582da7eca10d => 'Concise points';
+
+  @override
+  String get notebookd435d442a967 => 'Copy note summary';
+
+  @override
+  String get notebook7eee33430243 => 'Copy summary';
+
+  @override
+  String get notebooke8e908b8b9c0 => 'Could not save tag';
+
+  @override
+  String get notebookde039b9a9453 => 'Custom templates';
+
+  @override
+  String get notebookc7874aaa0fab => 'Display name';
+
+  @override
+  String get notebook9ce00474bace => 'Enter tag name';
+
+  @override
+  String get notebook33504effc8b8 => 'Export note · TXT';
+
+  @override
+  String get notebookb701819a21b2 => 'Filter the transcript by speaker.';
+
+  @override
+  String get notebook3988447fd30c => 'Give me the highlights…';
+
+  @override
+  String get notebookcf1e2608ed6f => 'Meeting source';
+
+  @override
+  String get notebook9fb4b09842fa => 'No linked meeting';
+
+  @override
+  String get notebook6aa90334dab6 => 'Note body';
+
+  @override
+  String get notebook569ac075dcd4 => 'Recording actions';
+
+  @override
+  String get notebooka4be29f8457d => 'Regenerate summary';
+
+  @override
+  String get notebook9926c61c8ae4 => 'Search styles';
+
+  @override
+  String get notebook034e1e68c0e8 => 'Select meeting source';
+
+  @override
+  String get notebookc2dedfe4d5ad => 'Summary rewritten';
+
+  @override
+  String get notebook969021dcd308 => 'Tap a timestamp to seek to that segment';
+
+  @override
+  String get notebook73f146836d06 =>
+      'This display name is saved on this device.';
+
+  @override
+  String get notebook0ba83cb8e8ae => 'Your question';
+
+  @override
+  String get notebooka16a4eda7cb2 => 'Answer';
+
+  @override
+  String get notebook0fcc6594fca6 => 'Remove attachment';
+
+  @override
+  String get notebook3d08ced31bd8 => 'Move this file to Trash?';
+
+  @override
+  String get notebooke172754c14c8 =>
+      'Remove this attachment from the recording?';
+
+  @override
+  String get recordingRowMore => 'More';
+
+  @override
+  String get notebookSend => 'Send';
+
+  @override
+  String get homeRowOpen => 'Open';
+
+  @override
+  String get notebookc614ba7c453c => 'Auto';
+
+  @override
+  String get notebooke296ede24dcd => 'Summary rewrite';
+
+  @override
+  String get notebookc98fccc5243a => 'Recording playback';
+
+  @override
+  String get notebook298c39056151 => 'Playing';
+
+  @override
+  String get sourceNameSpeakerAction => 'Name this speaker';
+
+  @override
+  String get notebook07cfdc2d32a8 => 'Choose how to organize this summary.';
+
+  @override
+  String get notebook41fb96cc1e79 =>
+      'Your previous version stays in Version history.';
+
+  @override
+  String get notebookc4660ba5a177 => 'Meeting recap';
+
+  @override
+  String get notebook54af414a0eba => 'How should this summary be organized?';
+
+  @override
+  String get notebook3ea4aa42b599 =>
+      'Saved templates are available for other recordings.';
+
+  @override
+  String get notebookf73892470aee =>
+      'These tags apply to the recording and its notes.';
+
+  @override
+  String get notebookf50992971748 => 'Selected files appear in Attachments.';
+
+  @override
+  String get notebooke61880f0a903 => 'Move to a folder';
+
+  @override
+  String get copySummaryField => 'Summary to copy';
+
+  @override
+  String get copyTranscriptField => 'Transcript to copy';
+
+  @override
+  String get copyPermissionHint =>
+      'If your browser blocks clipboard access, select the text above to copy it.';
+
+  @override
+  String get notebook26bfbd5c83f9 => 'No file selected';
+
+  @override
+  String get notebook748f8e98c1c8 =>
+      'Keeps speech, repetition and original phrasing';
+
+  @override
+  String get notebook36ee6ea4d531 =>
+      'Less repetition and clearer paragraphs, with the original timestamps';
 }

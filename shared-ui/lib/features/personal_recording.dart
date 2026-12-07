@@ -3,6 +3,8 @@ import 'routes/personal_mcp.dart';
 import 'dart:async';
 import 'generation_options.dart';
 import 'note_templates.dart';
+import 'note_inline_operations.dart';
+import 'recording_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/model.dart';
@@ -10,13 +12,17 @@ import '../platform/runtime.g.dart';
 import '../ui/widgets.dart';
 import '../ui/processing_progress.dart';
 import '../ui/personal_widgets.dart';
+import '../ui/prototype_icon.dart';
 import 'personal_actions.dart';
 import 'routes/personal_notes.dart';
 import 'routes/personal_ask.dart';
 import 'routes/personal_settings.dart';
 import 'routes/personal_library.dart';
 
+import 'routes/personal_import.dart' show PersonalLocalPage;
+
 part 'web_recording_view.dart';
+part 'recording_note_sections.dart';
 
 class PersonalRecordingPage extends StatefulWidget {
   const PersonalRecordingPage(
@@ -25,11 +31,13 @@ class PersonalRecordingPage extends StatefulWidget {
     super.key,
     this.seekMs,
     this.transcriptOnly = false,
+    this.initialNoteId,
   });
   final TenoModel model;
   final String id;
   final int? seekMs;
   final bool transcriptOnly;
+  final String? initialNoteId;
   @override
   State<PersonalRecordingPage> createState() => _WebRecordingPageState();
 }
@@ -277,7 +285,7 @@ class _PersonalRecordingPageState extends State<PersonalRecordingPage> {
   }
 
   Future<void> edit(Json segment) async {
-    if (variant == 'original')
+    if (variant != 'edited')
       throw StateError(
         'Switch to Edited text to make changes. The original stays unchanged.',
       );
@@ -324,6 +332,22 @@ class _PersonalRecordingPageState extends State<PersonalRecordingPage> {
           context,
           'Rename',
           initial: text(record['title']),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: Theme.of(context).colorScheme.surface,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 10,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(
+                color: Theme.of(context).colorScheme.onSurface,
+                width: 2,
+              ),
+            ),
+          ),
         );
         if (title != null) {
           await widget.model.api(
@@ -335,8 +359,17 @@ class _PersonalRecordingPageState extends State<PersonalRecordingPage> {
         }
         return;
       case 'move':
-        final folder = await choosePersonalFolder(context, widget.model);
-        if (folder != null)
+        final owner = widget.model.runtime?.session.scope;
+        final folder = await choosePersonalFolder(
+          context,
+          widget.model,
+          currentFolderId: text(record['folder_id']),
+        );
+        if (!mounted ||
+            owner != widget.model.runtime?.session.scope ||
+            !widget.model.runtime!.session.signedIn)
+          return;
+        if (folder != null && folder != text(record['folder_id']))
           await widget.model.api('POST', '/api/v1/library/batch', {
             'action': 'move',
             'folder_id': folder.isEmpty ? null : folder,
@@ -876,64 +909,113 @@ class _PersonalRecordingPageState extends State<PersonalRecordingPage> {
       ],
     ),
   );
-  Widget segment(Json s, int index) {
+  Widget segment(
+    Json s,
+    int index, {
+    RegExp? matches,
+    ValueChanged<int>? onSeek,
+    VoidCallback? onName,
+  }) {
     final key = segmentKeys.putIfAbsent(text(s['id']), () => GlobalKey());
     return GestureDetector(
       onLongPressStart: (details) => segmentMenu(s, details.globalPosition),
       child: Container(
         key: key,
-        margin: const EdgeInsets.symmetric(vertical: 7),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: currentSegment == index
-              ? Theme.of(context).colorScheme.surfaceContainerHighest
+          color:
+              (currentSegment == index || (currentSegment == -1 && index == 0))
+              ? Theme.of(context).colorScheme.surfaceContainerLow
               : null,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                TextButton(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 36),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: () => perform(
-                    context,
-                    () => widget.model.host.playback(
-                      PlaybackAction.play,
-                      widget.id,
-                      false,
-                      (s['start_ms'] as num).toInt(),
-                      1,
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      key: ValueKey('source-person-${s['id']}'),
+                      onPressed: onName,
+                      icon: const PrototypeIcon('user-round', size: 16),
+                      label: Text(
+                        text(s['speaker_name'] ?? s['speaker']),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        textStyle: const TextStyle(
+                          fontSize: 12,
+                          fontFamily: 'Inter',
+                          fontFamilyFallback: tenoFontFallbacks,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    coreTimestamp(s['start_ms']),
-                    style: TextStyle(fontSize: 16, color: subtle(context)),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    text(s['speaker_name'] ?? s['speaker']).isEmpty
-                        ? 'Speaker'
-                        : text(s['speaker_name'] ?? s['speaker']),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
+                TextButton(
+                  key: ValueKey('source-time-${s['id']}'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    minimumSize: const Size(0, 44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: onSeek == null
+                      ? () => perform(
+                          context,
+                          () => widget.model.host.playback(
+                            PlaybackAction.play,
+                            widget.id,
+                            false,
+                            (s['start_ms'] as num).toInt(),
+                            1,
+                          ),
+                        )
+                      : () => onSeek((s['start_ms'] as num).toInt()),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const PrototypeIcon('play', size: 16),
+                      const SizedBox(width: 6),
+                      Text(
+                        duration(s['start_ms']),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.55,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            Text(
-              text(s['text']),
-              style: const TextStyle(fontSize: 16, height: 1.5),
-            ),
+            const SizedBox(height: 4),
+            if (matches == null)
+              Text(
+                text(s['text']),
+                style: const TextStyle(
+                  fontSize: 16,
+                  height: 1.85,
+                  letterSpacing: 0,
+                ),
+              )
+            else
+              Text.rich(
+                _highlightTranscript(context, text(s['text']), matches),
+                style: const TextStyle(
+                  fontSize: 16,
+                  height: 1.85,
+                  letterSpacing: 0,
+                ),
+              ),
+            const SizedBox(height: 4),
           ],
         ),
       ),
@@ -961,7 +1043,7 @@ class _PersonalRecordingPageState extends State<PersonalRecordingPage> {
       pageBuilder: (sheet, _, secondary) => LayoutBuilder(
         builder: (sheet, constraints) {
           final scale = MediaQuery.textScalerOf(sheet).scale(1);
-          final menuHeight = (variant == 'original' ? 56.0 : 112.0) * scale;
+          final menuHeight = (variant == 'edited' ? 112.0 : 56.0) * scale;
           final height = (bounds.height + 16).clamp(
             80.0,
             constraints.maxHeight - menuHeight - 100,
@@ -1033,7 +1115,7 @@ class _PersonalRecordingPageState extends State<PersonalRecordingPage> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (variant != 'original')
+                              if (variant == 'edited')
                                 ListTile(
                                   leading: const Icon(Icons.edit_outlined),
                                   title: const UiText('Edit'),
@@ -1205,7 +1287,7 @@ class PersonalAudioPlayer extends StatelessWidget {
                 ),
               ),
               Tooltip(
-                message: 'Playback speed',
+                message: ui(context, 'Playback speed'),
                 child: InkWell(
                   onTap: () => showCoreSheet<void>(
                     context,

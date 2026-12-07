@@ -609,7 +609,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get label08d4e40d7c51 => '编辑转写';
 
   @override
-  String get labela440abe23574 => '整理稿';
+  String get labela440abe23574 => '编辑稿';
 
   @override
   String get label74a1be251418 => '这里的编辑仅更新本机笔记。原上传时附带的笔记继续保留在服务器。';
@@ -1475,7 +1475,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get label16d7372e3162 => '切换到“整理稿”后可编辑，原稿保持不变。';
 
   @override
-  String get label5f905992d185 => '同步录音到本机';
+  String get label5f905992d185 => '传输到 Teno App';
 
   @override
   String get label7b905ed0eaf2 => '模板名称';
@@ -3424,4 +3424,821 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recorderLocalVerifyFailed => '录音文件校验失败。';
+
+  @override
+  String haloSyncedCount(int count) {
+    return '已同步 $count 条录音';
+  }
+
+  @override
+  String haloSavedCount(int done, int total) {
+    return '本批已保存 $done / $total 条';
+  }
+
+  @override
+  String haloFilePercent(int percent) {
+    return '当前文件 $percent%';
+  }
+
+  @override
+  String get haloWaitData => '等待录音卡响应';
+
+  @override
+  String get haloWaitDevice => '等待录音卡连接';
+
+  @override
+  String get haloWaitEnd => '等待录音卡确认';
+
+  @override
+  String get haloResuming => '正在恢复同步';
+
+  @override
+  String get haloRetryNow => '立即重试';
+
+  @override
+  String get haloQueued => '等待传输';
+
+  @override
+  String get haloDeviceDetails => '设备信息';
+
+  @override
+  String get haloWakeTitle => '唤醒 Halo';
+
+  @override
+  String get haloWakeHelp => '长按中央圆形录音键 2–3 秒。绿灯常亮后，把 Halo 放在手机旁。';
+
+  @override
+  String get haloChargeTitle => '给 Halo 充电';
+
+  @override
+  String get haloChargeHelp => '从 Halo 底部接入充电线。充电时绿灯闪烁，拔线后再试。';
+
+  @override
+  String get haloShowButton => '查看录音键位置';
+
+  @override
+  String get haloNoResponse => '按键没反应？查看充电方法';
+
+  @override
+  String get haloConnectHelp => '连接帮助';
+
+  @override
+  String get haloConnectLater => '稍后连接';
+
+  @override
+  String get haloBound => 'Halo 已绑定其他账号';
+
+  @override
+  String get haloBoundHelp => '请先在原账号中解除绑定，再重新连接。';
+
+  @override
+  String get haloNotFound => '未找到 Halo';
+
+  @override
+  String get haloPreviewHelp => '仅供预览。此标签页使用模拟设备和录音。';
+
+  @override
+  String get haloOtherAccount => '模拟已绑定其他账号';
+
+  @override
+  String get haloDemoBattery => '模拟电量';
+
+  @override
+  String get haloDemoReconnect => '模拟重连 Halo';
+
+  @override
+  String get noteOverviewTab => '总结';
+
+  @override
+  String get noteTodoTab => '待办事项';
+
+  @override
+  String get noteAttachmentsTab => '附件';
+
+  @override
+  String get noteMoveTo => '移动到';
+
+  @override
+  String get noteStyle => '风格';
+
+  @override
+  String get noteTags => '标签';
+
+  @override
+  String get noteAddTag => '添加标签';
+
+  @override
+  String get noteCurrentFolder => '当前文件夹';
+
+  @override
+  String get noteNoTodos => '这篇笔记暂无待办事项。';
+
+  @override
+  String get noteNoAttachments => '暂无附件。';
+
+  @override
+  String get noteAddAttachment => '添加附件';
+
+  @override
+  String get noteLinkedEvent => '关联会议';
+
+  @override
+  String get noteChooseAttachment => '请选择文档或图片。';
+
+  @override
+  String get noteLocalChecklist => '勾选状态保存在本机。';
+
+  @override
+  String get noteAllSpeakers => '全部说话人';
+
+  @override
+  String get noteSearchOriginal => '搜索当前原稿';
+
+  @override
+  String get noteSearchCleaned => '搜索当前整理稿';
+
+  @override
+  String get noteSearchEdited => '搜索编辑稿';
+
+  @override
+  String get noteNoMatches => '没有匹配的转写内容';
+
+  @override
+  String get noteAllSegments => '这位说话人没有匹配的片段。';
+
+  @override
+  String get noteRawHint => '保留口语与重复';
+
+  @override
+  String get noteCleanHint => '精简口语、补标点与分段';
+
+  @override
+  String get noteEditedHint => '包含手动修改的内容';
+
+  @override
+  String get noteNoTags => '暂无标签。';
+
+  @override
+  String get noteSeek => '定位播放进度';
+
+  @override
+  String get noteChooseSpeaker => '筛选说话人';
+
+  @override
+  String get noteRewrite => '改写摘要';
+
+  @override
+  String noteMatchCount(int count) {
+    return '找到 $count 个匹配片段';
+  }
+
+  @override
+  String noteTodoCount(int done, int total) {
+    return '已完成 $done / $total 项';
+  }
+
+  @override
+  String get noteRewritePrompt => '请在保留原文事实的前提下，将这份摘要改写得更简洁。';
+
+  @override
+  String get noteShareTranscript => '分享当前稿件文字';
+
+  @override
+  String get noteShareVariantHint => '可在分享菜单中直接分享当前稿件文字。';
+
+  @override
+  String get noteLinkMeeting => '关联会议';
+
+  @override
+  String get noteNoMeetings => '暂无已保存的会议。';
+
+  @override
+  String get noteUnlinkMeeting => '取消关联会议';
+
+  @override
+  String get noteMoreOptions => '更多选项';
+
+  @override
+  String get noteUnavailable => '这条笔记已不可用。';
+
+  @override
+  String get selectHaloDevice => '选择设备';
+
+  @override
+  String get haloChooseTitle => '连接你的设备';
+
+  @override
+  String get haloChooseSubtitle => '选择设备，开始连接';
+
+  @override
+  String get haloPairedTitle => '连接成功';
+
+  @override
+  String get haloPairedText => '你的 Teno Halo 已连接。';
+
+  @override
+  String get haloPairingBegin => '开始体验';
+
+  @override
+  String get haloPairConnect => '连接 Teno Halo';
+
+  @override
+  String get haloConnectAction => '连接';
+
+  @override
+  String get haloEstimate => '当前电量预计可录音';
+
+  @override
+  String get haloEstimateDemo => '演示估算';
+
+  @override
+  String get haloDeviceName => '设备名称';
+
+  @override
+  String get haloMode => '录音模式';
+
+  @override
+  String get haloGeneralMode => '一般模式';
+
+  @override
+  String get haloFind => '查找设备';
+
+  @override
+  String get haloFindHelp => '请核对 Halo 上的设备名称和序列号。';
+
+  @override
+  String get haloSimHomeTitle => '个人录音';
+
+  @override
+  String get haloSimHomeLabel => '录音卡预览 · 演示数据';
+
+  @override
+  String get haloSimHomeAction => '连接 Halo';
+
+  @override
+  String get haloSimEntry => 'JWD 连接模拟器';
+
+  @override
+  String get haloLock => '锁屏预览';
+
+  @override
+  String get haloIsland => '灵动岛预览';
+
+  @override
+  String get haloSystemPreview => 'iOS 系统外观演示';
+
+  @override
+  String get haloShowProgress => '查看同步状态';
+
+  @override
+  String get haloNoActiveTransfer => '当前没有传输任务';
+
+  @override
+  String get personalAllFolders => '全部文件夹';
+
+  @override
+  String get sourceFollowingAudio => '跟随';
+
+  @override
+  String get haloPreviewBound => '设备已绑定其他账号';
+
+  @override
+  String get noteStyleSheetTitle => '选择摘要风格';
+
+  @override
+  String get haloScanningNow => '正在搜索附近的录音卡';
+
+  @override
+  String get haloMissingNow => '未找到录音卡';
+
+  @override
+  String get haloConnectingNow => '正在连接录音卡';
+
+  @override
+  String get haloTransferGroup => '传输';
+
+  @override
+  String get noteUnavailableHere => '笔记暂不可用';
+
+  @override
+  String get noteNewTagInput => '新增标签';
+
+  @override
+  String get noteAddTagAction => '添加';
+
+  @override
+  String haloSyncCurrent(int index, int total) {
+    return '正在从 Halo 同步录音 · 第 $index / $total 条';
+  }
+
+  @override
+  String haloSyncTally(int done, int total) {
+    return '已完成 $done / $total 条';
+  }
+
+  @override
+  String haloSyncQueueCount(int count) {
+    return '本次同步的 $count 条录音';
+  }
+
+  @override
+  String get haloSyncDropped => '连接已断开 · 重连后自动继续';
+
+  @override
+  String get haloSyncAwaitConnection => '等待重新连接';
+
+  @override
+  String get haloSyncWaitingRow => '等待重连';
+
+  @override
+  String get haloSyncChecking => '正在检查…';
+
+  @override
+  String haloSyncPercent(int percent) {
+    return '传输中 $percent%';
+  }
+
+  @override
+  String get haloSyncDone => '已同步';
+
+  @override
+  String get haloSyncSequential => '逐条传输，本机校验并保存后清理原件。';
+
+  @override
+  String haloSyncPreviewSpeed(String rate) {
+    return '$rate KB/s（演示）';
+  }
+
+  @override
+  String haloDurationMinutes(int minutes, String seconds) {
+    return '$minutes分$seconds秒';
+  }
+
+  @override
+  String haloDurationHours(int hours, String minutes, String seconds) {
+    return '$hours小时$minutes分$seconds秒';
+  }
+
+  @override
+  String get haloSystemComplete => '传输完成';
+
+  @override
+  String get haloSystemTransferring => '传输中…';
+
+  @override
+  String haloSystemFileCount(int total, int done) {
+    return '来自 Halo 的 $total 个文件 · 已完成 $done/$total';
+  }
+
+  @override
+  String get haloSystemDesktop => '手机桌面示意';
+
+  @override
+  String get haloSystemLockReturn => '点击传输卡片，模拟解锁后返回 App';
+
+  @override
+  String get haloSystemIslandReturn => '点击灵动岛，返回 App 查看同步明细';
+
+  @override
+  String get haloAddDevice => '添加设备';
+
+  @override
+  String get haloSimulatorOutcome => '连接结果';
+
+  @override
+  String get haloSimulatorFound => '发现设备';
+
+  @override
+  String get haloSimulatorMissing => '未找到设备';
+
+  @override
+  String get haloSimulatorBound => '已绑定其他账号';
+
+  @override
+  String get haloSimulatorNormalPower => '正常电量';
+
+  @override
+  String get haloSimulatorLowPower => '低电量';
+
+  @override
+  String get haloSimulatorCharging => '充电中';
+
+  @override
+  String get haloSimulatorUnknownPower => '无法估算';
+
+  @override
+  String get haloSimulatorOffline => '已断开';
+
+  @override
+  String get homeSearchRecordings => '搜索录音';
+
+  @override
+  String get homeNoMatches => '没有匹配的录音';
+
+  @override
+  String get homeFolderCollapse => '收起';
+
+  @override
+  String get homeFoldersEmpty => '暂无文件夹';
+
+  @override
+  String get homeSearchAll => '搜索全部资料';
+
+  @override
+  String get homeViewTags => '查看标签';
+
+  @override
+  String get homeOpenTrash => '移入后，可在回收站中永久删除这个文件。';
+
+  @override
+  String get homeNoTags => '暂无标签';
+
+  @override
+  String get haloPreviewSurface => '体验位置';
+
+  @override
+  String get haloPreviewInApp => 'App 内';
+
+  @override
+  String get haloPreviewLock => 'iOS 锁屏';
+
+  @override
+  String get haloPreviewIsland => 'iOS 灵动岛';
+
+  @override
+  String get haloSimDisconnect => '模拟断开';
+
+  @override
+  String get haloSimReconnect => '模拟重连';
+
+  @override
+  String get haloSimRestart => '重新演示';
+
+  @override
+  String get haloSyncPreviewInfo => '本地演示数据与 iOS 外观示意。重连后核对已接收的数据并继续传输。';
+
+  @override
+  String get haloIdleCaption => '关机时，长按中央录音键 2–3 秒';
+
+  @override
+  String get haloIdleNote => '按住中央圆形按键';
+
+  @override
+  String get haloPressCaption => '保持长按，等待设备响应';
+
+  @override
+  String get haloPressNote => '保持按住约 2–3 秒';
+
+  @override
+  String get haloReadyCaption => '绿灯常亮，表示设备已进入待机';
+
+  @override
+  String get haloReadyNote => '已经亮绿灯时，无需再次长按';
+
+  @override
+  String get haloPrepareCaption => '若长按后仍无反应，请先充电';
+
+  @override
+  String get haloPrepareNote => '从 Teno 标志正下方接入充电线';
+
+  @override
+  String get haloInsertCaption => '将充电线插入底部接口';
+
+  @override
+  String get haloInsertNote => '连接合规的 5V 充电器';
+
+  @override
+  String get haloChargeCaption => '绿灯闪烁，表示正在充电';
+
+  @override
+  String get haloChargeNote => '请勿边充电边使用';
+
+  @override
+  String get haloUnplugCaption => '充电后，拔下充电线再试';
+
+  @override
+  String get haloUnplugNote => '此处仅演示拔线动作，不代表已经充满';
+
+  @override
+  String get haloResetCaption => '拔线后，再尝试开机连接';
+
+  @override
+  String get haloResetNote => '长按中央录音键 2–3 秒';
+
+  @override
+  String get haloSearchPaused => '已暂停连接';
+
+  @override
+  String get haloSearchFound => '已发现 Teno Halo';
+
+  @override
+  String get haloSearchActive => '正在搜索附近设备…';
+
+  @override
+  String get haloSearchRestart => '重新开始连接';
+
+  @override
+  String get haloSearchReopenFound => '查看已发现设备';
+
+  @override
+  String get haloSearchHelp => '找不到设备？';
+
+  @override
+  String get haloPlayGuide => '播放动画';
+
+  @override
+  String get haloPauseGuide => '暂停动画';
+
+  @override
+  String get haloReplayGuide => '重播动画';
+
+  @override
+  String get haloPairingProgress => '正在连接…';
+
+  @override
+  String get haloMissingStandby => '请确认设备处于绿灯常亮的待机状态，并将它靠近手机。';
+
+  @override
+  String get haloMissingCharge => '若无法开机，请先充电。请勿边充电边使用。';
+
+  @override
+  String get haloTryAgain => '再试一次';
+
+  @override
+  String get haloConnectedGeneral => '设备已连接 · 一般模式';
+
+  @override
+  String get haloAccountBinding => '账号绑定';
+
+  @override
+  String get haloBoundExplain => '暂时无法连接到当前账号。请先使用原账号解除绑定，再回来连接。';
+
+  @override
+  String get haloUnbindQuestion => '如何解绑设备？';
+
+  @override
+  String get haloUnbindExplain => '使用绑定此设备的原账号登录，解除设备绑定后，再切换回当前账号连接。';
+
+  @override
+  String get haloUnbindPending => '具体操作入口待核对，当前演示不执行解绑。';
+
+  @override
+  String get haloAcknowledged => '知道了';
+
+  @override
+  String get haloWelcomeReady => '现在可以开始使用。';
+
+  @override
+  String get haloDevicePersonal => '个人';
+
+  @override
+  String get haloBatteryLevel => '电池电量';
+
+  @override
+  String get haloDisconnectOrUnlink => '断开连接或解绑设备';
+
+  @override
+  String get haloRuntimeOffline => '当前电量预计可录音：连接后查看';
+
+  @override
+  String get haloRuntimeNormal => '当前电量预计可录音：约 6 小时';
+
+  @override
+  String get haloRuntimeLow => '当前电量预计可录音：约 30 分钟';
+
+  @override
+  String get haloRuntimeCharging => '当前电量预计可录音：正在充电';
+
+  @override
+  String get haloRuntimeUnknown => '当前电量预计可录音：暂无法估算';
+
+  @override
+  String get haloBatteryOfflineHint => '设备已断开，不显示过期电量或续航时间。';
+
+  @override
+  String get haloBatteryNormalHint => '基于一般模式估算，实际时长会随使用情况变化。';
+
+  @override
+  String get haloBatteryLowHint => '电量较低，长时间录音前建议先充电。';
+
+  @override
+  String get haloBatteryChargingHint => '请勿边充电边使用。拔线后更新录音时长估算。';
+
+  @override
+  String get haloBatteryUnknownHint => '暂未取得可靠续航估算，仍可查看当前电量。';
+
+  @override
+  String get haloRuntimeDemo => '续航数值仅为交互演示，非 Halo 实测';
+
+  @override
+  String get haloTransferHeading => '传输到 Teno';
+
+  @override
+  String get haloPrivacyAndSecurity => '隐私与安全';
+
+  @override
+  String get haloDeviceDemoData => '电量、序列号及版本为演示值。设置入口可进入查看核对边界；未展示的子流程不执行。';
+
+  @override
+  String get haloBatteryMode => '估算模式';
+
+  @override
+  String get haloBatteryCalibration =>
+      '本页为拟定交互。百分比及录音时长均为演示值，正式估算需 CTO 与供应商按 Halo 实测校准；不是录音时长保证。';
+
+  @override
+  String get haloVersionNow => '当前版本';
+
+  @override
+  String get haloVersionDemo => '（演示）';
+
+  @override
+  String get haloFirmwarePending => '更新子流程待核对';
+
+  @override
+  String get haloFirmwareProcess => '已保留更新入口。新版本检查、升级条件及失败恢复需核对供应商流程后补齐。';
+
+  @override
+  String get haloFirmwareLocal => '本地不检查、不下载、不升级，也不将未检查显示为“已是最新版本”。';
+
+  @override
+  String get haloSettingVerified => '入口已核对 · 子流程待核对';
+
+  @override
+  String get haloFindEvidence => '视频已展示“隐私与安全”中的“查找”入口，未展开。';
+
+  @override
+  String get haloDisconnectEvidence => '视频底部为一个合并入口，未展开后续选项。';
+
+  @override
+  String get haloFindBoundary => 'Halo 支持的查找方式及触发条件待核对，不预设响铃、振动、定位或系统查找网络能力。';
+
+  @override
+  String get haloDisconnectBoundary =>
+      '暂时断开连接与解除账号绑定是不同操作。选项、确认文案和对未同步录音的影响，需核对后再设计。';
+
+  @override
+  String get haloFindLocal => '当前不触发设备、不读取位置，也不模拟查找成功。';
+
+  @override
+  String get haloDisconnectLocal => '当前不执行断开或解绑，不删除任何录音，不模拟操作完成。';
+
+  @override
+  String get haloBackToDetails => '返回设备详情';
+
+  @override
+  String get notebook95e9428650b4 => '添加文件或图片';
+
+  @override
+  String get notebookf4463a178555 => '选择本地文件或图片';
+
+  @override
+  String get notebookeb7eb7a8196c => '选择文件';
+
+  @override
+  String get notebook7c350a73a14c => '选择这条笔记所属的会议';
+
+  @override
+  String get notebook4e618f42ac1e => '收起回答';
+
+  @override
+  String get notebook582da7eca10d => '简洁要点';
+
+  @override
+  String get notebookd435d442a967 => '复制笔记摘要';
+
+  @override
+  String get notebook7eee33430243 => '复制摘要';
+
+  @override
+  String get notebooke8e908b8b9c0 => '标签保存失败';
+
+  @override
+  String get notebookde039b9a9453 => '自定义模板';
+
+  @override
+  String get notebookc7874aaa0fab => '显示名称';
+
+  @override
+  String get notebook9ce00474bace => '输入标签名称';
+
+  @override
+  String get notebook33504effc8b8 => '导出笔记 · TXT';
+
+  @override
+  String get notebookb701819a21b2 => '选择后仅显示对应说话人的片段。';
+
+  @override
+  String get notebook3988447fd30c => '给我重点整理…';
+
+  @override
+  String get notebookcf1e2608ed6f => '会议来源';
+
+  @override
+  String get notebook9fb4b09842fa => '不关联会议';
+
+  @override
+  String get notebook6aa90334dab6 => '笔记正文';
+
+  @override
+  String get notebook569ac075dcd4 => '录音操作';
+
+  @override
+  String get notebooka4be29f8457d => '重新生成摘要';
+
+  @override
+  String get notebook9926c61c8ae4 => '搜索风格';
+
+  @override
+  String get notebook034e1e68c0e8 => '选择会议来源';
+
+  @override
+  String get notebookc2dedfe4d5ad => '已改写摘要';
+
+  @override
+  String get notebook969021dcd308 => '点击时间可定位录音片段';
+
+  @override
+  String get notebook73f146836d06 => '仅修改这台设备上的显示名称。';
+
+  @override
+  String get notebook0ba83cb8e8ae => '你的问题';
+
+  @override
+  String get notebooka16a4eda7cb2 => '回答';
+
+  @override
+  String get notebook0fcc6594fca6 => '移除附件';
+
+  @override
+  String get notebook3d08ced31bd8 => '将这份附件移入回收站？';
+
+  @override
+  String get notebooke172754c14c8 => '从这条录音移除此附件？';
+
+  @override
+  String get recordingRowMore => '更多';
+
+  @override
+  String get notebookSend => '发送';
+
+  @override
+  String get homeRowOpen => '打开';
+
+  @override
+  String get notebookc614ba7c453c => '自动';
+
+  @override
+  String get notebooke296ede24dcd => '摘要改写';
+
+  @override
+  String get notebookc98fccc5243a => '录音播放';
+
+  @override
+  String get notebook298c39056151 => '正在播放';
+
+  @override
+  String get sourceNameSpeakerAction => '命名';
+
+  @override
+  String get notebook07cfdc2d32a8 => '选择这篇摘要的整理方式。';
+
+  @override
+  String get notebook41fb96cc1e79 => '重新生成后，可在版本历史中查看上一稿。';
+
+  @override
+  String get notebookc4660ba5a177 => '例如：会议复盘';
+
+  @override
+  String get notebook54af414a0eba => '输入你希望如何整理…';
+
+  @override
+  String get notebook3ea4aa42b599 => '保存后，可在其他录音中选用这个模板。';
+
+  @override
+  String get notebookf73892470aee => '这些标签用于这条录音及其笔记。';
+
+  @override
+  String get notebookf50992971748 => '选中的文件会显示在这条录音的「附件」中。';
+
+  @override
+  String get notebooke61880f0a903 => '移动到文件夹';
+
+  @override
+  String get copySummaryField => '待复制摘要';
+
+  @override
+  String get copyTranscriptField => '待复制原稿';
+
+  @override
+  String get copyPermissionHint => '若浏览器不允许访问剪贴板，可在上方选中文字复制。';
+
+  @override
+  String get notebook26bfbd5c83f9 => '未选择任何文件';
+
+  @override
+  String get notebook748f8e98c1c8 => '保留口语、重复及原有表达';
+
+  @override
+  String get notebook36ee6ea4d531 => '精简口语、补标点与分段，时间点保持对应';
 }
