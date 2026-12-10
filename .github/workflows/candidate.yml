@@ -1,0 +1,112 @@
+name: Teno Web UI ios candidate
+run-name: Web UI ios candidate ${{ github.ref_name }}
+on:
+  push:
+    branches: ['webui-ci/ios/**']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  candidate:
+    runs-on: xcode-27
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - name: Fetch verified mobile source
+        run: python3 -I driver/actions_client.py checkout
+      - name: Select Xcode 27 toolchain
+        run: python3 scripts/ios_toolchain.py --github-env
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+          cache: true
+      - name: Read iOS identity
+        id: identity
+        run: python3 scripts/ios_metadata.py >> "$GITHUB_OUTPUT"
+      - name: Test workspaces, notes and recorder with rendered screenshots
+        id: workspace-notes
+        working-directory: shared-ui
+        env:
+          TENO_NOTE_TABS_SCREENSHOTS: ${{ github.workspace }}/ios/build/screenshots/flutter
+          TENO_LANGUAGE_SCREENSHOTS: ${{ github.workspace }}/ios/build/screenshots/language
+          TENO_PERSONAL_SCREENSHOTS: ${{ github.workspace }}/ios/build/screenshots/recorder
+        run: |
+          flutter pub get --enforce-lockfile
+          set -o pipefail
+          flutter test --no-pub --reporter expanded test/workspace_home_test.dart test/recording_note_actions_test.dart test/web_recording_test.dart test/interface_language_test.dart test/jwd_recording_test.dart | tee ../ios-flutter-workspace-notes.log
+      - name: Install XcodeGen 2.46.0 and screenshot OCR
+        run: |
+          tool_dir="$RUNNER_TEMP/teno-xcodegen"
+          mkdir -p "$tool_dir"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip \
+            --output "$tool_dir/xcodegen.zip"
+          printf '%s  %s\n' '4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806' \
+            "$tool_dir/xcodegen.zip" | shasum -a 256 --check
+          unzip -q "$tool_dir/xcodegen.zip" -d "$tool_dir"
+          export PATH="$tool_dir/xcodegen/bin:$PATH"
+          test "$(xcodegen version)" = 'Version: 2.46.0'
+          printf '%s\n' "$tool_dir/xcodegen/bin" >> "$GITHUB_PATH"
+          brew install tesseract
+      - name: Build Flutter frameworks with Xcode 27
+        run: |
+          cd shared-ui
+          flutter pub get --enforce-lockfile
+          flutter build ios-framework --no-codesign --no-debug --no-profile --no-plugins --output="$GITHUB_WORKSPACE/ios/build/frameworks"
+          flutter build ios-framework --no-codesign --no-release --no-profile --no-plugins --output="$GITHUB_WORKSPACE/ios/build/frameworks"
+          cd ..
+          python3 scripts/verify_ios_frameworks.py --frameworks ios/build/frameworks --output ios/build/framework-signatures-source.json
+      - name: Package portable Xcode project
+        run: |
+          python3 scripts/package_ios_xcode.py --frameworks ios/build/frameworks
+          python3 scripts/package_ios_xcode.py --archive ios/build/handoff/${{ steps.identity.outputs.source_name }}
+          python3 -m zipfile -e ios/build/handoff/${{ steps.identity.outputs.source_name }}.zip /tmp/teno-xcode-relocated
+          python3 scripts/ios_project_compatibility.py /tmp/teno-xcode-relocated/${{ steps.identity.outputs.source_name }}/ios/Teno.xcodeproj/project.pbxproj > ios/build/project-compatibility.json
+          python3 scripts/verify_ios_frameworks.py --no-repair --frameworks /tmp/teno-xcode-relocated/${{ steps.identity.outputs.source_name }}/ios/Frameworks --output ios/build/framework-signatures.json
+          /bin/bash -n /tmp/teno-xcode-relocated/${{ steps.identity.outputs.source_name }}/ios/Verify-Xcode.command
+      - name: Read project with Xcode 27
+        run: |
+          xcodebuild -project /tmp/teno-xcode-relocated/${{ steps.identity.outputs.source_name }}/ios/Teno.xcodeproj -list -json > ios/build/project-read.json
+          python3 - <<'PY'
+          import json, pathlib
+          data = json.loads(pathlib.Path('ios/build/project-read.json').read_text())
+          targets = set(data['project']['targets'])
+          assert {'Teno', 'TenoTests', 'JwdVtrSDK'} <= targets, targets
+          print('Xcode 27 read targets:', ', '.join(sorted(targets)))
+          PY
+      - name: Compile unsigned iPhone build with Xcode 27
+        id: device
+        run: |
+          xcodebuild -version | tee ios/build/ci-xcode-version.txt
+          python3 scripts/run_ios_xcode_checks.py device
+          mkdir -p ios/build/Payload
+          cp -R ios/DerivedData/Build/Products/Release-iphoneos/Teno.app ios/build/Payload/
+          cd ios/build
+          zip -qr "${{ steps.identity.outputs.ipa_name }}" Payload
+      - name: Run native regressions and simulator login
+        id: simulator
+        timeout-minutes: 45
+        run: python3 scripts/run_ios_xcode_checks.py simulator
+      - name: Scan delivered files
+        run: |
+          python3 scripts/secret_audit.py --artifact ios/build/handoff/${{ steps.identity.outputs.source_name }}.zip
+          python3 scripts/secret_audit.py --artifact ios/build/${{ steps.identity.outputs.ipa_name }}
+      - name: Return candidate to the Teno signing and reporting service
+        run: python3 -I driver/actions_client.py return
+      - name: Retain encrypted candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-ios-candidate
+          path: ${{ runner.temp }}/candidate-result.enc
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Confirm build output
+        run: python3 -I driver/actions_client.py success
+      - name: Record failed build
+        if: failure() || cancelled()
+        run: python3 -I driver/actions_client.py failure
