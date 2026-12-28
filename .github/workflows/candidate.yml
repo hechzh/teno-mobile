@@ -1,0 +1,22 @@
+name: Android native compile
+on:
+  push:
+    branches: ['native-ci/android/**']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and return private result
+        run: python3 -I actions_client.py
+
