@@ -1,0 +1,59 @@
+name: Teno Web UI android candidate
+run-name: Web UI android candidate ${{ github.ref_name }}
+on:
+  push:
+    branches: ['webui-ci/android/**']
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - name: Fetch verified mobile source
+        run: python3 -I driver/actions_client.py checkout
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+      - name: Generate the Flutter module, analyze and render candidate screens
+        working-directory: shared-ui
+        env:
+          TENO_PERSONAL_SCREENSHOTS: ${{ github.workspace }}/candidate-shots/android
+          TENO_NOTE_TABS_SCREENSHOTS: ${{ github.workspace }}/candidate-shots/workspace
+          TENO_LANGUAGE_SCREENSHOTS: ${{ github.workspace }}/candidate-shots/language
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub --concurrency=2
+      - name: Assemble unsigned release APK and lint
+        run: |
+          chmod +x gradlew
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "flutter.sdk=$FLUTTER_ROOT" >> local.properties
+          ./gradlew :app:assembleRelease :app:lintRelease --console=plain
+          python3 scripts/secret_audit.py --artifact app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Return candidate to the Teno signing and reporting service
+        run: python3 -I driver/actions_client.py return
+      - name: Retain encrypted candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-android-candidate
+          path: ${{ runner.temp }}/candidate-result.enc
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Confirm build output
+        run: python3 -I driver/actions_client.py success
+      - name: Record failed build
+        if: failure() || cancelled()
+        run: python3 -I driver/actions_client.py failure
